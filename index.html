@@ -10,215 +10,380 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@500;700&display=swap" rel="stylesheet" />
 <style>
-  /* Blender-style workspace: dark editors, orange selection, blue active toggles */
+  /* Blender-style editor areas: flat panels, 1px separators, dense rows,
+     dark greys, blue only for the active/selected state, orange for the
+     selected object in the viewport. One radius (3px), one header height,
+     one row height across every editor. */
   :root{
-    --bg:#191919; --editor:#282828; --editor2:#303030; --header:#232323;
-    --field:#1f1f1f; --btn:#3d3d3d; --btn-hi:#4a4a4a;
-    --ink:#e6e6e6; --sub:#a3a3a3; --faint:#7d7d7d;
-    --line:#161616; --line2:#3a3a3a;
-    --accent:#e87d0d; --active:#4772b3;
-    --good:#7ac74f; --warn:#e8b93e; --bad:#ff6a5e;
-    --good-bg:#26351f; --warn-bg:#3a3018; --bad-bg:#3d201c;
-    /* canvas */
-    --teal:#4f7d8c; --panel:#4d4d4d; --sky:#333333; --ground:#242424;
+    --bg:#191919; --editor:#2b2b2b; --header:#222222;
+    --field:#1e1e1e; --btn:#4a4a4a; --btn-hi:#585858; --btn-lo:#3f3f3f;
+    --ink:#e8e8e8; --sub:#b2b2b2; --faint:#8a8a8a;
+    --line:#111111; --line2:#3a3a3a;
+    --accent:#ee8410; --active:#4772b3; --active-hi:#5685c6; --active-dim:#3f6396;
+    --good-bg:#2a3a22; --warn-bg:#3d3319; --bad-bg:#40231e;
+    --head-h:28px; --row-h:22px; --radius:3px;
+    --side-w:384px; --scene-h:min(52dvh,460px); --info-h:96px;
   }
   *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
   body{
     margin:0; background:var(--bg); color:var(--ink);
     font-family:"Noto Sans JP","Hiragino Kaku Gothic ProN",sans-serif;
-    font-size:13px; line-height:1.55;
-    padding-bottom:calc(34px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    font-size:12px; line-height:1.55;
+    height:100dvh; display:flex; flex-direction:column; overflow:hidden;
+    -webkit-font-smoothing:antialiased;
   }
   button{font:inherit;color:inherit}
-  :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  ::selection{background:var(--accent);color:#1a1a1a}
+  :focus-visible{outline:2px solid var(--active-hi);outline-offset:-1px}
+  *{scrollbar-width:thin;scrollbar-color:#4d4d4d transparent}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:#4d4d4d;border-radius:5px;border:2px solid var(--editor)}
+  ::-webkit-scrollbar-track{background:transparent}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
-  /* ===== top bar ===== */
+  /* ===== top bar (workspace tabs) ===== */
   .topbar{
-    position:sticky;top:0;z-index:30;height:38px;
-    display:flex;align-items:center;gap:14px;padding:0 10px;
-    background:linear-gradient(#2e2e2e,#262626);border-bottom:1px solid var(--line);
+    flex:none;height:34px;z-index:30;
+    display:flex;align-items:stretch;gap:12px;padding:0 8px;
+    background:var(--header);border-bottom:1px solid var(--line);
   }
   .brand{display:flex;align-items:center;gap:8px;font-weight:700;white-space:nowrap}
-  .brand .dot{width:16px;height:16px;border-radius:50%;flex:none;
-    background:radial-gradient(circle at 50% 50%, #fff 0 22%, var(--accent) 24% 62%, #265787 64% 100%)}
-  .workspaces{display:flex;gap:2px;margin:0 auto}
+  .brand .dot{width:17px;height:17px;border-radius:50%;flex:none;
+    background:
+      radial-gradient(circle at 50% 50%, #fff 0 17%, transparent 18%),
+      conic-gradient(from 205deg, #265787 0 38%, var(--accent) 38% 88%, #265787 88% 100%)}
+  .workspaces{display:flex;gap:1px;margin:0 auto}
   .workspaces button{
     border:0;background:transparent;color:var(--sub);cursor:pointer;
-    padding:5px 14px;border-radius:5px 5px 0 0;font-weight:500;min-height:30px}
-  .workspaces button:hover{color:var(--ink)}
-  .workspaces button[aria-current="true"]{background:var(--editor);color:var(--ink);box-shadow:inset 0 2px 0 var(--accent)}
-  .topbar .ctx{color:var(--faint);font-size:12px;white-space:nowrap}
-  @media (max-width:720px){ .topbar .ctx{display:none} .brand span{display:none} }
+    padding:5px 16px 0;border-radius:var(--radius) var(--radius) 0 0;font-weight:500;margin-top:4px;
+    transition:background .12s,color .12s}
+  .workspaces button:hover{color:var(--ink);background:#2e2e2e}
+  .workspaces button:active{background:#383838}
+  .workspaces button[aria-current="true"]{background:var(--editor);color:var(--ink)}
+  .topbar .ctx{display:flex;align-items:center;gap:7px;white-space:nowrap}
+  .ctx-label{color:var(--faint)}
+  .ctx-val{background:var(--field);border:1px solid var(--line);border-radius:var(--radius);padding:2px 9px;color:var(--sub)}
+  @media (max-width:720px){ .topbar .ctx{display:none} .brand span:last-child{display:none}
+    .workspaces button{padding:5px 10px 0} }
 
-  /* ===== editor grid ===== */
+  /* ===== editor areas: viewport column + side editor, drag splitters ===== */
   .workspace{
-    display:grid;gap:3px;padding:3px;
-    grid-template-columns:1fr;
-    grid-template-areas:"scene" "props" "results" "formulas";
+    flex:1;min-height:0;display:flex;flex-direction:column;gap:2px;padding:2px;
   }
+  #scenePanel{flex:none;height:var(--scene-h)}
+  #sideEditor{flex:1;min-height:0}
   @media (min-width:1024px){
-    .workspace{grid-template-columns:minmax(0,1fr) 368px;
-      grid-template-areas:"scene props" "results props" "formulas props";align-items:start}
-    #props{position:sticky;top:41px;max-height:calc(100dvh - 82px);overflow:auto}
+    .workspace{display:grid;grid-template-columns:minmax(0,1fr) 5px var(--side-w);
+      grid-template-areas:"scene vsplit side"}
+    #scenePanel{grid-area:scene;height:auto;min-height:0}
+    #sideEditor{grid-area:side}
+    #splitterV{grid-area:vsplit}
   }
-  #scenePanel{grid-area:scene} #props{grid-area:props}
-  #results{grid-area:results} #formulas{grid-area:formulas}
-
-  .editor{background:var(--editor);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .editor{background:var(--editor);border:1px solid var(--line);border-radius:var(--radius);
+    overflow:hidden;display:flex;flex-direction:column;min-height:0;min-width:0}
   .editor-head{
-    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
     background:var(--header);border-bottom:1px solid var(--line);
-    padding:5px 10px;min-height:36px}
+    padding:2px 8px;min-height:var(--head-h)}
   .editor-head .etype{display:flex;align-items:center;gap:7px;color:var(--sub);font-weight:500;white-space:nowrap}
-  .editor-head .etype svg{width:15px;height:15px;fill:var(--sub)}
+  .editor-head .etype svg{width:20px;height:20px;padding:3px;fill:var(--sub);
+    background:#383838;border:1px solid var(--line);border-radius:var(--radius)}
   .editor-head .spacer{flex:1}
-  .editor-body{padding:12px}
+  .mode-pill{background:var(--btn);border:1px solid var(--line);border-radius:var(--radius);
+    padding:2px 10px;color:var(--ink);white-space:nowrap}
+  .head-note{color:var(--faint);white-space:nowrap}
+  @media (max-width:560px){ .mode-pill{display:none} }
 
-  /* ===== Blender-ish controls ===== */
-  .seg{display:inline-flex;background:#1c1c1c;border:1px solid var(--line);border-radius:5px;padding:2px;gap:2px}
+  /* Area splitters: drag (or arrow keys) to resize the neighbouring areas. */
+  .splitter{flex:none;position:relative;background:transparent;border:0;padding:0;
+    touch-action:none;transition:background .12s}
+  .splitter::after{content:"";position:absolute;inset:0;margin:auto;background:#4d4d4d;border-radius:1px}
+  .splitter:hover{background:rgba(71,114,179,.35)}
+  .splitter:active,.splitter.dragging{background:rgba(71,114,179,.65)}
+  .splitter-h{height:6px;cursor:row-resize}
+  .splitter-h::after{width:38px;height:1px}
+  .splitter-v{width:5px;cursor:col-resize;display:none}
+  .splitter-v::after{width:1px;height:38px}
+  #splitterScene{display:none}
+  @media (min-width:1024px){
+    .splitter-v{display:block}
+    #splitterMain{display:none}
+    #splitterScene{display:block}
+  }
+
+  /* ===== Blender widgets: joined enum buttons, flat ===== */
+  .seg{display:inline-flex;background:var(--btn);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
   .seg button{
-    border:0;background:linear-gradient(var(--btn-hi),var(--btn));color:var(--ink);
-    font-weight:500;font-size:12.5px;padding:5px 13px;border-radius:4px;cursor:pointer;min-height:28px}
-  .seg button:hover{background:linear-gradient(#565656,#484848)}
-  .seg button[aria-pressed="true"]{background:linear-gradient(#5583c4,var(--active));color:#fff}
-  .seg.small button{padding:4px 10px;font-size:12px;min-height:26px}
-  .mode-seg{width:100%} .mode-seg button{flex:1}
-  .count-seg button{min-width:42px}
+    border:0;border-right:1px solid rgba(0,0,0,.4);background:var(--btn);color:var(--ink);
+    font-weight:500;padding:3px 12px;cursor:pointer;min-height:24px;white-space:nowrap;
+    transition:background .1s}
+  .seg button:last-child{border-right:0}
+  .seg button:hover{background:var(--btn-hi)}
+  .seg button:active{background:var(--btn-lo)}
+  .seg button[aria-pressed="true"]{background:var(--active);color:#fff}
+  .seg button[aria-pressed="true"]:hover{background:var(--active-hi)}
+  .seg button[aria-pressed="true"]:active{background:var(--active-dim)}
+  .seg button:disabled{background:#3a3a3a;color:#777;cursor:default}
+  .seg.small button{padding:2px 10px;min-height:22px}
+  @media (max-width:560px){ .seg button{padding:3px 8px} .seg.small button{padding:2px 8px} }
 
-  .icon-btn{display:inline-grid;place-items:center;width:30px;height:28px;border-radius:4px;
-    border:1px solid var(--line);background:linear-gradient(var(--btn-hi),var(--btn));cursor:pointer}
-  .icon-btn:hover{background:linear-gradient(#565656,#484848)}
-  .icon-btn svg{width:14px;height:14px;fill:var(--ink)}
+  .icon-btn{display:inline-grid;place-items:center;width:28px;height:24px;border-radius:var(--radius);
+    border:1px solid var(--line);background:var(--btn);cursor:pointer;transition:background .1s}
+  .icon-btn:hover{background:var(--btn-hi)}
+  .icon-btn:active{background:var(--btn-lo)}
+  .icon-btn:disabled{background:#3a3a3a;cursor:default}
+  .icon-btn:disabled svg{fill:#777}
+  .icon-btn svg{width:13px;height:13px;fill:var(--ink)}
 
-  /* ===== viewport ===== */
-  .viewport{position:relative;background:#2b2b2b}
-  canvas#scene{width:100%;height:320px;display:block}
-  @media (min-width:1024px){canvas#scene{height:400px}}
+  /* ===== viewport: an independent work area that fills its region ===== */
+  .viewport{position:relative;flex:1;min-height:140px;background:#2b2b2b}
+  canvas#scene{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .v-toolbar{
+    position:absolute;z-index:2;left:6px;top:8px;display:flex;flex-direction:column;gap:2px;
+    background:rgba(34,34,34,.92);border:1px solid var(--line);border-radius:var(--radius);padding:3px}
+  .v-toolbar button{
+    width:30px;height:30px;border:0;border-radius:var(--radius);background:transparent;cursor:pointer;
+    display:grid;place-items:center;transition:background .1s}
+  .v-toolbar button svg{width:16px;height:16px;fill:var(--sub)}
+  .v-toolbar button:hover{background:#454545}
+  .v-toolbar button:hover svg{fill:var(--ink)}
+  .v-toolbar button:active{background:#383838}
+  .v-toolbar button[aria-pressed="true"]{background:var(--active)}
+  .v-toolbar button[aria-pressed="true"] svg{fill:#fff}
+  .v-toolbar button:disabled{cursor:default}
+  .v-toolbar button:disabled svg{fill:#666}
+  .v-toolbar .tb-sep{height:1px;background:var(--line2);margin:3px 2px}
   .n-panel{
-    position:absolute;top:10px;right:10px;min-width:148px;
-    background:rgba(35,35,35,.88);border:1px solid var(--line);border-radius:5px;
-    padding:8px 10px;font-size:12px;color:var(--sub)}
-  .n-panel .n-title{color:var(--ink);font-weight:700;font-size:12px;margin-bottom:5px;
-    padding-bottom:5px;border-bottom:1px solid var(--line2)}
+    position:absolute;z-index:2;top:92px;right:8px;min-width:152px;
+    background:rgba(34,34,34,.92);border:1px solid var(--line);border-radius:var(--radius);
+    padding:7px 10px;color:var(--sub)}
+  .n-panel .n-title{color:var(--ink);font-weight:700;margin-bottom:4px;
+    padding-bottom:4px;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:6px}
+  .n-panel .n-title::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
   .n-panel span{display:flex;justify-content:space-between;gap:14px;padding:2px 0}
-  .n-panel b{color:var(--ink);font-family:"IBM Plex Mono",monospace;font-weight:700}
-  @media (max-width:560px){.n-panel{display:none}}
+  .n-panel b{color:var(--ink);font-family:"IBM Plex Mono",monospace;font-weight:700;
+    font-variant-numeric:tabular-nums}
+  @media (max-width:560px){.n-panel{display:none}.v-toolbar button{width:28px;height:28px}}
 
+  /* ===== timeline: its own strip directly under the viewport ===== */
   .timeline{
-    display:flex;align-items:center;gap:8px;
-    background:var(--header);border-top:1px solid var(--line);padding:5px 10px}
-  .timeline .track{position:relative;flex:1;height:22px;background:#1e1e1e;
-    border:1px solid var(--line);border-radius:4px;overflow:hidden;
-    background-image:repeating-linear-gradient(90deg, transparent 0 39px, #333 39px 40px)}
-  .timeline .playhead{position:absolute;top:0;bottom:0;width:2px;background:var(--active);left:0}
+    flex:none;display:flex;align-items:center;gap:6px;
+    background:var(--header);border-top:1px solid var(--line);padding:4px 8px}
+  .timeline .track{position:relative;flex:1;height:24px;background:#1e1e1e;
+    border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;
+    background-image:repeating-linear-gradient(90deg, transparent 0 39px, #2e2e2e 39px 40px)}
+  .timeline .tick{position:absolute;top:3px;transform:translateX(3px);
+    font-family:"IBM Plex Mono",monospace;font-size:9.5px;color:var(--faint);
+    font-variant-numeric:tabular-nums}
+  .timeline .playhead{position:absolute;top:0;bottom:0;width:2px;background:var(--active-hi);left:0}
   .timeline .playhead::before{content:"";position:absolute;top:0;left:-4px;
-    border:5px solid transparent;border-top:6px solid var(--active)}
+    border:5px solid transparent;border-top:6px solid var(--active-hi)}
+  .frame-box{display:flex;align-items:center;gap:6px;color:var(--faint);font-size:11px;white-space:nowrap}
+  .frame-box b{background:var(--active);color:#fff;font-family:"IBM Plex Mono",monospace;
+    font-weight:700;border-radius:var(--radius);padding:2px 0;min-width:44px;text-align:center;
+    font-variant-numeric:tabular-nums}
+  @media (max-width:560px){.frame-box span{display:none}}
 
-  .verdict{margin:0;padding:9px 12px;font-weight:500;font-size:13px;border-top:1px solid var(--line)}
+  /* ===== verdict + force, under the timeline ===== */
+  .info-area{flex:none;overflow:auto;background:var(--editor)}
+  @media (min-width:1024px){ .info-area{height:var(--info-h)} }
+  .verdict{margin:0;padding:7px 10px;font-weight:500;border-top:1px solid var(--line)}
+  .verdict::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;
+    background:currentColor;margin-right:8px}
   .verdict.good{background:var(--good-bg);color:#cdeabd}
   .verdict.warn{background:var(--warn-bg);color:#f2dfae}
   .verdict.bad{background:var(--bad-bg);color:#ffc9c2}
   .verdict .big{font-weight:700}
-  .forcebar{padding:9px 12px 12px;background:var(--editor)}
-  .forcebar .lbl{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--sub);margin-bottom:5px}
-  .forcebar .lbl span:last-child{font-family:"IBM Plex Mono",monospace;color:var(--ink);white-space:nowrap}
-  .forcebar .track{height:16px;border-radius:4px;background:var(--field);border:1px solid var(--line);overflow:hidden}
-  .forcebar .fill{height:100%;background:linear-gradient(#5583c4,var(--active));transition:width .25s ease}
-  .forcebar .fill.over{background:linear-gradient(#d95a4e,#b23a30)}
+  .forcebar{padding:6px 10px 8px}
+  .forcebar .lbl{display:flex;justify-content:space-between;gap:10px;color:var(--sub);margin-bottom:4px}
+  .forcebar .lbl span:last-child{font-family:"IBM Plex Mono",monospace;color:var(--ink);
+    white-space:nowrap;font-variant-numeric:tabular-nums}
+  .forcebar .track{position:relative;height:10px;border-radius:2px;background:var(--field);
+    border:1px solid var(--line);overflow:hidden}
+  .forcebar .fill{height:100%;background:var(--active);transition:width .25s ease}
+  .forcebar .fill.over{background:#c0453a}
 
-  /* ===== properties editor ===== */
-  .props-flex{display:flex;align-items:stretch}
+  /* ===== side editor: properties / results / formulas in one area ===== */
+  .side-pane{flex:1;min-height:0;overflow:auto}
+  .side-pane[hidden]{display:none}
+  #props{overflow:hidden;display:flex}
+  #props[hidden]{display:none}
+  .props-flex{display:flex;align-items:stretch;flex:1;min-height:0;min-width:0}
   .props-tabs{
-    display:flex;flex-direction:column;gap:2px;padding:8px 5px;
+    flex:none;display:flex;flex-direction:column;gap:2px;padding:6px 4px;overflow:auto;
     background:var(--header);border-right:1px solid var(--line)}
   .props-tabs button{
-    width:32px;height:32px;border:0;border-radius:5px;background:transparent;cursor:pointer;
-    display:grid;place-items:center}
-  .props-tabs button svg{width:17px;height:17px;fill:var(--sub)}
-  .props-tabs button:hover svg{fill:var(--ink)}
-  .props-tabs button[aria-current="true"]{background:var(--editor2)}
-  .props-tabs button[aria-current="true"] svg{fill:var(--accent)}
-  .props-main{flex:1;min-width:0;padding:10px 12px 14px}
+    width:30px;height:30px;border:0;border-radius:var(--radius);background:transparent;cursor:pointer;
+    display:grid;place-items:center;transition:background .1s}
+  .props-tabs button svg{width:16px;height:16px;fill:#969696}
+  .props-tabs button:hover{background:#2e2e2e}
+  .props-tabs button:hover svg{fill:#c8c8c8}
+  .props-tabs button:active{background:#333333}
+  .props-tabs button[aria-current="true"]{background:var(--editor)}
+  .props-tabs button[aria-current="true"] svg{fill:#f0f0f0}
+  .props-main{flex:1;min-width:0;overflow:auto;position:relative;padding-bottom:6px;--label-col:104px}
 
-  .bl-panel{margin-bottom:8px}
+  /* Flat panel headers: same surface as the editor, hairline below. */
+  .bl-panel{margin:0}
   .bl-panel-head{
-    width:100%;display:flex;align-items:center;gap:6px;text-align:left;cursor:pointer;
-    background:var(--editor2);border:1px solid var(--line);border-radius:5px;
-    padding:6px 10px;font-weight:700;font-size:12.5px;min-height:32px}
-  .bl-panel-head .tri{color:var(--sub);font-size:10px;transition:transform .15s}
+    width:100%;display:flex;align-items:center;gap:5px;text-align:left;cursor:pointer;
+    background:transparent;border:0;border-bottom:1px solid #232323;border-radius:0;
+    padding:0 8px;font-weight:600;min-height:24px;transition:background .1s}
+  .bl-panel-head:hover{background:#313131}
+  .bl-panel-head:active{background:#363636}
+  .bl-panel-head .tri{color:var(--faint);font-size:8px;width:11px;text-align:center;flex:none;transition:transform .15s}
   .bl-panel-head[aria-expanded="false"] .tri{transform:rotate(-90deg)}
-  .bl-panel-body{padding:10px 2px 2px}
+  .bl-panel-body{padding:6px 8px 8px 12px;border-bottom:1px solid var(--line)}
   .bl-panel-body[hidden]{display:none}
 
-  .presets{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+  /* Presets as a compact list (Blender UIList): one row each, ratio right. */
+  .presets{display:flex;flex-direction:column;background:#242424;
+    border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
   .preset{
-    border:1px solid var(--line);background:linear-gradient(var(--btn-hi),var(--btn));
-    border-radius:5px;padding:7px 10px;text-align:left;cursor:pointer;min-height:44px}
-  .preset:hover{background:linear-gradient(#565656,#484848)}
-  .preset .name{font-weight:700;font-size:12.5px;display:block}
-  .preset .spec{font-size:11px;color:var(--sub);font-family:"IBM Plex Mono",monospace;display:block;margin-top:1px}
-  .preset[aria-pressed="true"]{background:linear-gradient(#5583c4,var(--active));color:#fff}
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;
+    border:0;border-bottom:1px solid #303030;background:transparent;border-radius:0;
+    padding:0 9px;min-height:28px;text-align:left;cursor:pointer;transition:background .1s}
+  .preset:last-child{border-bottom:0}
+  .preset:hover{background:#383838}
+  .preset:active{background:#404040}
+  .preset .name{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .preset .spec{font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--faint);
+    text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .preset[aria-pressed="true"]{background:var(--active-dim);color:#fff}
+  .preset[aria-pressed="true"]:hover{background:var(--active)}
   .preset[aria-pressed="true"] .spec{color:#d6e4f5}
-  .preset.wide{grid-column:1/-1}
-  .note{font-size:11.5px;color:var(--faint);line-height:1.6;margin:8px 2px 0}
+  .preset:disabled{color:#777;cursor:default}
+  .note{font-size:11px;color:var(--faint);line-height:1.55;margin:4px 0 3px}
   .note.warn-note{color:var(--warn)}
 
-  .field{margin-bottom:11px}
-  .field .row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:4px}
-  .field label{font-weight:500;font-size:12.5px;color:var(--sub)}
-  .field .hint{font-size:11px;color:var(--faint);display:block}
-  .numbox{display:flex;align-items:center;gap:5px;font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--faint)}
+  /* One row per property: fixed label column | slider + number field.
+     Every control shares the same height and the number field one width. */
+  .field{
+    display:grid;grid-template-columns:var(--label-col) minmax(0,1fr);
+    align-items:center;column-gap:8px;margin:0 0 3px;min-height:var(--row-h)}
+  .field.wide{grid-template-columns:minmax(0,1fr)}
+  .field>label{font-weight:500;font-size:11.5px;color:var(--sub);text-align:right;line-height:1.3;white-space:nowrap}
+  .field .hint{font-size:10px;color:var(--faint);display:block;font-weight:400}
+  .ctrl{display:flex;align-items:center;gap:6px;min-width:0}
+  .ctrl .seg{flex:1;min-width:0}
+  #props .seg button{flex:1;min-width:0;padding:2px 3px;min-height:var(--row-h);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mode-seg{width:100%} .mode-seg button{font-size:11.5px}
+
+  /* Number field: value directly editable, unit inside the right edge,
+     step arrows only as faint chevrons on hover/focus. */
+  .numbox{
+    position:relative;flex:0 0 96px;width:96px;min-width:0;display:flex;align-items:center;
+    height:var(--row-h);
+    background:var(--field);border:1px solid var(--line);border-radius:var(--radius);
+    font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;
+    transition:border-color .12s,background .12s}
+  .numbox::before,.numbox::after{
+    position:absolute;top:50%;transform:translateY(-50%);font-size:13px;line-height:1;
+    color:#8a8a8a;opacity:0;transition:opacity .12s;pointer-events:none}
+  .numbox::before{content:"9";left:3px}
+  .numbox::after{content:"a";right:3px}
+  .numbox:hover::before,.numbox:hover::after{opacity:.55}
+  .numbox:focus-within{border-color:var(--active-hi);background:#232323}
+  .numbox:focus-within::before,.numbox:focus-within::after{opacity:.85;color:#c8c8c8}
   .numbox input{
-    width:88px;font:inherit;font-size:13px;font-weight:700;color:var(--ink);
-    background:var(--field);border:1px solid var(--line);border-radius:4px;
-    padding:5px 7px;text-align:right;box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
-  .numbox input:focus{border-color:var(--active);outline:none}
+    flex:1;width:0;min-width:0;height:100%;font:inherit;font-size:12.5px;font-weight:500;color:var(--ink);
+    background:transparent;border:0;border-radius:var(--radius);padding:0 1px 0 11px;text-align:right;
+    -moz-appearance:textfield;appearance:textfield}
+  .numbox input::-webkit-outer-spin-button,.numbox input::-webkit-inner-spin-button{
+    -webkit-appearance:none;margin:0}
+  .numbox input:focus{outline:none}
+  .numbox input:disabled{color:#777}
+  .numbox .unit{flex:none;font-size:10.5px;color:var(--faint);padding:0 12px 0 3px;white-space:nowrap}
+
+  /* Slider: a filled property field with a slim handle. Tick marks are
+     painted only while scrubbing (see paintRange); the fill turns blue
+     while operating so the active state reads at a glance. */
+  .ctrl input[type="range"]{flex:1 1 0;min-width:0;width:auto}
   input[type="range"]{
-    -webkit-appearance:none;appearance:none;width:100%;height:18px;margin:0;cursor:pointer;
-    background:var(--field);border:1px solid var(--line);border-radius:4px}
+    -webkit-appearance:none;appearance:none;width:100%;height:var(--row-h);margin:0;cursor:pointer;
+    background:#1f1f1f;border:1px solid var(--line);border-radius:var(--radius)}
+  input[type="range"]:hover{border-color:#000}
+  input[type="range"]:focus-visible{outline:2px solid var(--active-hi);outline-offset:-1px}
+  input[type="range"]:disabled{cursor:default;opacity:.45}
   input[type="range"]::-webkit-slider-thumb{
-    -webkit-appearance:none;width:10px;height:16px;border-radius:3px;
-    background:linear-gradient(#6a6a6a,#555);border:1px solid var(--line)}
+    -webkit-appearance:none;width:7px;height:18px;border-radius:2px;
+    background:#7a7a7a;border:1px solid #141414;transition:background .1s}
+  input[type="range"]:hover::-webkit-slider-thumb{background:#8c8c8c}
+  input[type="range"]:active::-webkit-slider-thumb{background:var(--active-hi)}
   input[type="range"]::-moz-range-thumb{
-    width:10px;height:16px;border-radius:3px;background:#5f5f5f;border:1px solid var(--line)}
+    width:7px;height:18px;border-radius:2px;background:#7a7a7a;border:1px solid #141414}
+  input[type="range"]:hover::-moz-range-thumb{background:#8c8c8c}
+  input[type="range"]:active::-moz-range-thumb{background:var(--active-hi)}
   input[type="range"]::-moz-range-track{background:transparent}
+  @media (max-width:560px){
+    .props-main{--label-col:92px}
+    .field{column-gap:6px}
+    .numbox{flex-basis:96px;width:96px}
+    .props-tabs{padding:6px 3px}
+    .props-tabs button{width:28px;height:28px}
+    .bl-panel-body{padding:6px 7px 7px 10px}
+  }
 
-  /* ===== results / formulas ===== */
-  .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:4px}
-  @media (min-width:760px){.cards{grid-template-columns:repeat(4,1fr)}}
-  .card{background:var(--editor2);border:1px solid var(--line);border-radius:5px;padding:10px 12px}
-  .card .cap{font-size:11.5px;color:var(--sub);margin-bottom:3px}
-  .card .val{font-size:25px;font-weight:700;line-height:1.15;font-family:"IBM Plex Mono",monospace}
-  .card .val small{font-size:13px;color:var(--sub)}
-  .card.hero .val{color:var(--accent)}
-  .card .sub{font-size:11.5px;color:var(--faint);margin-top:4px;line-height:1.55}
-  .detail{margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:0 22px;font-size:12.5px}
-  @media (max-width:560px){.detail{grid-template-columns:1fr}}
-  .detail div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line2);padding:5px 0}
-  .detail span{color:var(--sub)}
-  .detail b{font-family:"IBM Plex Mono",monospace;text-align:right;font-weight:700}
+  /* ===== results: readout rows, primary first, no big cards ===== */
+  #results,#formulas{padding:2px 10px 12px}
+  .res-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
+    min-height:24px;border-bottom:1px solid #232323;font-weight:600}
+  .res-head .head-note{font-weight:400}
+  .res-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:14px;
+    padding:7px 2px;border-bottom:1px solid #383838}
+  .res-row:hover{background:rgba(255,255,255,.025)}
+  .res-label{color:var(--sub)}
+  .res-sub{display:block;font-size:11px;color:var(--faint);margin-top:2px;line-height:1.5}
+  .res-val{font-family:"IBM Plex Mono",monospace;font-weight:700;font-size:16px;line-height:1.2;
+    text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .res-row.primary .res-val{font-size:21px}
+  .res-val small{font-size:11px;font-weight:500;color:var(--faint)}
+  .res-detail-head{font-weight:600;min-height:24px;display:flex;align-items:center;
+    margin-top:8px;border-bottom:1px solid #232323}
+  .detail{font-size:12px}
+  .detail div{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid #383838;padding:5px 2px}
+  .detail div:hover{background:rgba(255,255,255,.025)}
+  .detail span{color:var(--sub);white-space:nowrap}
+  .detail b{font-family:"IBM Plex Mono",monospace;text-align:right;font-weight:700;
+    font-variant-numeric:tabular-nums}
 
-  .flow{display:grid;gap:4px}
-  .flow .stepbox{background:#1e1e1e;border:1px solid var(--line);border-radius:5px;
-    padding:9px 12px;font-size:12.5px;line-height:1.75;color:#d8d8d8}
-  .flow .stepbox b.t{display:block;font-size:12px;color:var(--accent);margin-bottom:1px}
-  .flow .mono{font-family:"IBM Plex Mono",monospace;font-weight:700;color:#9ecbff}
+  /* ===== formulas: flat step panels, one header tone ===== */
+  .flow{display:grid;gap:6px;padding-top:8px}
+  .flow .stepbox{background:#262626;border:1px solid var(--line);border-radius:var(--radius);
+    padding:0 10px 8px;font-size:12px;line-height:1.75;color:#dcdcdc;overflow:hidden}
+  .flow .stepbox b.t{display:block;font-size:11.5px;color:var(--ink);font-weight:600;
+    margin:0 -10px 6px;padding:4px 10px;background:#383838;border-bottom:1px solid var(--line)}
+  .flow .mono{font-family:"IBM Plex Mono",monospace;font-weight:700;color:#9db8d9;
+    font-variant-numeric:tabular-nums}
   .arrow{display:none}
-  .caveats{margin:12px 0 0;padding-left:1.2em;font-size:12px;color:var(--faint);line-height:1.75}
+  .caveats{margin:12px 0 0;padding-left:1.2em;font-size:11.5px;color:var(--faint);line-height:1.75}
   .caveats a{color:#8ab4e0}
 
   /* ===== status bar ===== */
   .statusbar{
-    position:fixed;left:0;right:0;bottom:0;z-index:30;
-    display:flex;align-items:center;gap:16px;padding:0 12px;
+    flex:none;display:flex;align-items:center;gap:16px;padding:0 12px;
     height:calc(26px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
     padding-bottom:max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
     background:var(--header);border-top:1px solid var(--line);
-    font-size:11.5px;color:var(--sub);white-space:nowrap;overflow:hidden}
-  .statusbar b{color:var(--ink);font-family:"IBM Plex Mono",monospace;font-weight:700}
+    color:var(--sub);white-space:nowrap;overflow:hidden}
+  .statusbar::before{content:"スライダーをドラッグ：値を調整";color:var(--faint)}
+  .statusbar b{color:var(--ink);font-family:"IBM Plex Mono",monospace;font-weight:700;
+    font-variant-numeric:tabular-nums}
   .statusbar .spacer{flex:1}
+  @media (max-width:760px){.statusbar::before{display:none}}
   @media (max-width:560px){.statusbar .hide-s{display:none}}
+
+  @media print{
+    body{height:auto;overflow:visible;display:block}
+    .workspace{display:block}
+    #scenePanel{height:auto}
+    .viewport{height:300px;flex:none}
+    .side-pane,#props{overflow:visible}
+    .side-pane[hidden],#props[hidden]{display:block}
+    .props-main{overflow:visible}
+    .splitter,.statusbar{display:none}
+  }
 </style>
 </head>
 <body>
@@ -226,22 +391,23 @@
 <header class="topbar">
   <div class="brand"><span class="dot" aria-hidden="true"></span><span>モーター計算</span></div>
   <nav class="workspaces" aria-label="ワークスペース">
-    <button data-goto="scenePanel" aria-current="true">レイアウト</button>
+    <button data-goto="props" aria-current="true">レイアウト</button>
     <button data-goto="results" aria-current="false">計算結果</button>
     <button data-goto="formulas" aria-current="false">計算式</button>
   </nav>
-  <div class="ctx">70167 ＋ 50mmオムニ ×3</div>
+  <div class="ctx"><span class="ctx-label">シーン</span><span class="ctx-val">70167 ＋ 50mmオムニ ×3</span></div>
 </header>
 
 <div class="workspace">
 
-  <!-- ===== 2D view ===== -->
+  <!-- ===== viewport area: canvas, then timeline directly under it ===== -->
   <section class="editor" id="scenePanel" aria-label="2Dシミュレーション">
     <div class="editor-head">
       <span class="etype">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3V5zm2 2v10h14V7H5z"/></svg>
         2Dビュー
       </span>
+      <span class="mode-pill" id="sceneName">Robot</span>
       <div class="seg" role="group" aria-label="シーン切り替え">
         <button id="tabCarry" aria-pressed="true">運ぶ</button>
         <button id="tabLift" aria-pressed="false">持ち上げる</button>
@@ -255,6 +421,21 @@
     </div>
 
     <div class="viewport">
+      <div class="v-toolbar" role="group" aria-label="ビューポートのツール">
+        <button id="tbCarry" aria-pressed="true" aria-label="運ぶシーン" title="運ぶ">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.2 3.2H13v4.3h4.3V7.8L20.5 11l-3.2 3.2v-1.5H13v4.3h2.2L12 20.2 8.8 17H11v-4.3H6.7v1.5L3.5 11l3.2-3.2v1.7H11V5.2H8.8L12 2z"/></svg>
+        </button>
+        <button id="tbLift" aria-pressed="false" aria-label="持ち上げるシーン" title="持ち上げる">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2h2v8h3.2L12 14.2 7.8 10H11V2zM5 16h14v5H5v-5zm2 2v1h10v-1H7z"/></svg>
+        </button>
+        <div class="tb-sep" aria-hidden="true"></div>
+        <button id="tbPlay" aria-pressed="true" aria-label="再生／一時停止" title="再生／一時停止">
+          <svg id="tbPlayIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+        </button>
+        <button id="tbReset" aria-label="距離と高さをリセット" title="リセット">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+        </button>
+      </div>
       <canvas id="scene" role="img" aria-label="ロボットが荷物を乗せて走る2Dアニメーション"></canvas>
       <div class="n-panel" aria-hidden="true">
         <div class="n-title">アイテム</div>
@@ -269,34 +450,65 @@
       <button class="icon-btn" id="playBtn" aria-label="一時停止">
         <svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
       </button>
-      <div class="track" aria-hidden="true"><div class="playhead" id="playhead"></div></div>
+      <div class="track" aria-hidden="true">
+        <span class="tick" style="left:0%">1</span>
+        <span class="tick" style="left:25%">30</span>
+        <span class="tick" style="left:50%">60</span>
+        <span class="tick" style="left:75%">90</span>
+        <span class="tick" style="left:calc(100% - 22px)">120</span>
+        <div class="playhead" id="playhead"></div>
+      </div>
+      <div class="frame-box" aria-hidden="true"><span>フレーム</span><b id="frameNum">1</b></div>
     </div>
 
-    <p class="verdict good" id="verdict"></p>
-    <div class="forcebar">
-      <div class="lbl"><span id="forceLbl">必要な力</span><span id="forceVal"></span></div>
-      <div class="track"><div class="fill" id="forceFill" style="width:0%"></div></div>
+    <button class="splitter splitter-h" id="splitterScene" role="separator" aria-orientation="horizontal"
+      aria-label="ビューポートと判定欄の高さを調整（ドラッグまたは上下キー）"></button>
+
+    <div class="info-area" id="infoArea">
+      <p class="verdict good" id="verdict"></p>
+      <div class="forcebar">
+        <div class="lbl"><span id="forceLbl">必要な力</span><span id="forceVal"></span></div>
+        <div class="track"><div class="fill" id="forceFill" style="width:0%"></div></div>
+      </div>
     </div>
   </section>
 
-  <!-- ===== properties ===== -->
-  <section class="editor" id="props" aria-label="入力">
+  <button class="splitter splitter-h" id="splitterMain" role="separator" aria-orientation="horizontal"
+    aria-label="ビューポートとエディターの高さを調整（ドラッグまたは上下キー）"></button>
+  <button class="splitter splitter-v" id="splitterV" role="separator" aria-orientation="vertical"
+    aria-label="エディターの幅を調整（ドラッグまたは左右キー）"></button>
+
+  <!-- ===== side editor: properties / results / formulas share one area ===== -->
+  <section class="editor" id="sideEditor" aria-label="エディター">
     <div class="editor-head">
       <span class="etype">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10v3H4zM16 6h4v3h-4zM4 11h4v3H4zM10 11h10v3H10zM4 16h13v3H4zM19 16h1v3h-1z"/></svg>
-        プロパティ
       </span>
+      <div class="seg small" id="sideTabs" role="group" aria-label="エディター切り替え">
+        <button data-side-pane="props" aria-pressed="true">プロパティ</button>
+        <button data-side-pane="results" aria-pressed="false">計算結果</button>
+        <button data-side-pane="formulas" aria-pressed="false">計算式</button>
+      </div>
     </div>
+
+    <!-- properties -->
+    <div class="side-pane" id="props" aria-label="入力">
     <div class="props-flex">
       <div class="props-tabs" role="group" aria-label="プロパティの分類">
         <button data-goto-panel="panelPreset" aria-current="true" aria-label="プリセットへ">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5zm0 2.3L18.7 8 12 11.7 5.3 8 12 4.3zM5 9.7l6 3.3v6.7l-6-3.3V9.7zm14 0v6.7l-6 3.3V13l6-3.3z"/></svg>
         </button>
-        <button data-goto-panel="panelMotor" aria-current="false" aria-label="モーターの値へ">
+        <button data-goto-panel="panelMotor" aria-current="false" aria-label="モーターへ">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-3a6 6 0 1 1-6-6V3zm1 4v6l5 3-1.5 2.5L11 15V7h2z"/></svg>
         </button>
-        <button data-goto-panel="panelRobot" aria-current="false" aria-label="ロボットと荷物へ">
+        <button data-goto-panel="panelRobot" aria-current="false" aria-label="ロボットへ">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2h2v3h-2V2zM5 7h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zm2.5 4A1.8 1.8 0 1 0 7.5 14.6 1.8 1.8 0 0 0 7.5 11zm9 0A1.8 1.8 0 1 0 16.5 14.6 1.8 1.8 0 0 0 16.5 11zM9 20h6v2H9v-2z"/></svg>
+        </button>
+        <button data-goto-panel="panelLoad" aria-current="false" aria-label="積載物へ">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8zm-9 11.3-7-3.9v-5l7 3.9v5zm2 0v-5l7-3.9v5l-7 3.9zM12 12.3 5.2 8.5 12 4.7l6.8 3.8L12 12.3z"/></svg>
+        </button>
+        <button data-goto-panel="panelPhysics" aria-current="false" aria-label="物理特性へ">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18v2H3v-2zm18-2H6.2L21 5.6V18zM12 14.5a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6z"/></svg>
         </button>
       </div>
 
@@ -309,62 +521,62 @@
         </div>
 
         <div class="bl-panel" id="panelMotor">
-          <button class="bl-panel-head" aria-expanded="true"><span class="tri">▾</span>モーターの値</button>
+          <button class="bl-panel-head" aria-expanded="true"><span class="tri">▾</span>モーター</button>
           <div class="bl-panel-body">
-            <div class="field">
+            <div class="field wide">
               <div class="seg mode-seg" role="group" aria-label="入力モード">
                 <button id="modeOut" aria-pressed="true">ギヤボックスの出力</button>
                 <button id="modeMotor" aria-pressed="false">モーター単体＋ギヤ比</button>
               </div>
             </div>
             <div class="field">
-              <div class="row">
-                <label for="rpmNum" id="rpmLabel">出力の回転数</label>
-                <span class="numbox"><input id="rpmNum" type="number" min="0.1" step="any" inputmode="decimal"> rpm</span>
+              <label for="rpmNum" id="rpmLabel">出力の回転数</label>
+              <div class="ctrl">
+                <input id="rpmRange" type="range" min="0" max="1000" value="500" aria-label="回転数スライダー">
+                <span class="numbox"><input id="rpmNum" type="number" min="0.1" step="any" inputmode="decimal"><span class="unit">rpm</span></span>
               </div>
-              <input id="rpmRange" type="range" min="0" max="1000" value="500" aria-label="回転数スライダー">
             </div>
             <div class="field">
-              <div class="row">
-                <label for="torqueNum" id="torqueLabel">出力のトルク</label>
-                <span class="numbox"><input id="torqueNum" type="number" min="0.01" step="any" inputmode="decimal"> gf·cm</span>
+              <label for="torqueNum" id="torqueLabel">出力のトルク</label>
+              <div class="ctrl">
+                <input id="torqueRange" type="range" min="0" max="1000" value="500" aria-label="トルク スライダー">
+                <span class="numbox"><input id="torqueNum" type="number" min="0.01" step="any" inputmode="decimal"><span class="unit">gf·cm</span></span>
               </div>
-              <input id="torqueRange" type="range" min="0" max="1000" value="500" aria-label="トルク スライダー">
             </div>
             <div id="gearFields" hidden>
-              <div class="field">
-                <div class="row">
-                  <label for="gearNum">ギヤ比</label>
-                  <span class="numbox"><input id="gearNum" type="number" min="1" step="any" inputmode="decimal"> : 1</span>
-                </div>
+            <div class="field">
+              <label for="gearNum">ギヤ比</label>
+              <div class="ctrl">
                 <input id="gearRange" type="range" min="0" max="1000" value="500" aria-label="ギヤ比スライダー">
+                <span class="numbox"><input id="gearNum" type="number" min="1" step="any" inputmode="decimal"><span class="unit">: 1</span></span>
               </div>
-              <div class="field">
-                <div class="row">
-                  <label for="effNum">ギヤの効率</label>
-                  <span class="numbox"><input id="effNum" type="number" min="10" max="100" step="1" inputmode="numeric"> %</span>
-                </div>
+            </div>
+            <div class="field">
+              <label for="effNum">ギヤの効率</label>
+              <div class="ctrl">
                 <input id="effRange" type="range" min="10" max="100" value="70" aria-label="ギヤ効率スライダー">
+                <span class="numbox"><input id="effNum" type="number" min="10" max="100" step="1" inputmode="numeric"><span class="unit">%</span></span>
               </div>
+            </div>
               <p class="note">トルクは停動トルクではなく、回しながら出せる値（最大効率時など）を入れてください。FA-130は停動36ではなく7.6gf·cmです。ギヤ効率70%の仮定では、70167のカタログ値より低めの見積もりになります。</p>
             </div>
             <div class="field">
-              <div class="row">
-                <label for="voltNum">電圧<span class="hint" id="voltHint"></span></label>
-                <span class="numbox"><input id="voltNum" type="number" min="0.5" max="12" step="0.1" inputmode="decimal"> V</span>
+              <label for="voltNum">電圧<span class="hint" id="voltHint"></span></label>
+              <div class="ctrl">
+                <input id="voltRange" type="range" min="15" max="60" value="30" aria-label="電圧スライダー">
+                <span class="numbox"><input id="voltNum" type="number" min="0.5" max="12" step="0.1" inputmode="decimal"><span class="unit">V</span></span>
               </div>
-              <input id="voltRange" type="range" min="15" max="60" value="30" aria-label="電圧スライダー">
-              <p class="note warn-note" id="voltWarn" hidden></p>
             </div>
+            <p class="note warn-note" id="voltWarn" hidden></p>
           </div>
         </div>
 
         <div class="bl-panel" id="panelRobot">
-          <button class="bl-panel-head" aria-expanded="true"><span class="tri">▾</span>ロボットと荷物</button>
+          <button class="bl-panel-head" aria-expanded="true"><span class="tri">▾</span>ロボット</button>
           <div class="bl-panel-body">
             <div class="field">
-              <div class="row">
-                <label>モーターの数</label>
+              <label>モーターの数</label>
+              <div class="ctrl">
                 <div class="seg count-seg" role="group" aria-label="モーターの数" id="motorCount">
                   <button data-n="1" aria-pressed="false">1</button>
                   <button data-n="2" aria-pressed="false">2</button>
@@ -372,39 +584,58 @@
                   <button data-n="4" aria-pressed="false">4</button>
                 </div>
               </div>
-              <p class="note" id="omniNote" hidden>3個は120°配置の3輪オムニとして、合力は1個分の1.5倍で計算します（単純な3倍ではありません）。</p>
             </div>
+            <p class="note" id="omniNote" hidden>3個は120°配置の3輪オムニとして、合力は1個分の1.5倍で計算します（単純な3倍ではありません）。</p>
             <div class="field">
-              <div class="row">
-                <label for="wheelNum">タイヤの直径</label>
-                <span class="numbox"><input id="wheelNum" type="number" min="10" max="300" step="1" inputmode="numeric"> mm</span>
+              <label for="wheelNum">タイヤの直径</label>
+              <div class="ctrl">
+                <input id="wheelRange" type="range" min="20" max="120" value="50" aria-label="タイヤ直径スライダー">
+                <span class="numbox"><input id="wheelNum" type="number" min="10" max="300" step="1" inputmode="numeric"><span class="unit">mm</span></span>
               </div>
-              <input id="wheelRange" type="range" min="20" max="120" value="50" aria-label="タイヤ直径スライダー">
             </div>
             <div class="field">
-              <div class="row">
-                <label for="bodyNum">本体の重さ</label>
-                <span class="numbox"><input id="bodyNum" type="number" min="0" step="10" inputmode="numeric"> g</span>
+              <label for="bodyNum">本体の重さ</label>
+              <div class="ctrl">
+                <input id="bodyRange" type="range" min="100" max="3000" step="10" value="600" aria-label="本体の重さスライダー">
+                <span class="numbox"><input id="bodyNum" type="number" min="0" step="10" inputmode="numeric"><span class="unit">g</span></span>
               </div>
-              <input id="bodyRange" type="range" min="100" max="3000" step="10" value="600" aria-label="本体の重さスライダー">
             </div>
             <div class="field">
-              <div class="row">
-                <label for="loadNum">荷物の重さ</label>
-                <span class="numbox"><input id="loadNum" type="number" min="0" step="10" inputmode="numeric"> g</span>
+              <label for="drumNum">巻き軸の半径</label>
+              <div class="ctrl">
+                <input id="drumRange" type="range" min="3" max="30" value="10" aria-label="巻き軸半径スライダー">
+                <span class="numbox"><input id="drumNum" type="number" min="1" max="100" step="1" inputmode="numeric"><span class="unit">mm</span></span>
               </div>
-              <input id="loadRange" type="range" min="0" max="5000" step="10" value="300" aria-label="荷物の重さスライダー">
             </div>
+          </div>
+        </div>
+
+        <div class="bl-panel" id="panelLoad">
+          <button class="bl-panel-head" aria-expanded="true"><span class="tri">▾</span>積載物</button>
+          <div class="bl-panel-body">
             <div class="field">
-              <div class="row">
-                <label for="slopeNum">坂の角度</label>
-                <span class="numbox"><input id="slopeNum" type="number" min="0" max="45" step="1" inputmode="numeric"> °</span>
+              <label for="loadNum">荷物の重さ</label>
+              <div class="ctrl">
+                <input id="loadRange" type="range" min="0" max="5000" step="10" value="300" aria-label="荷物の重さスライダー">
+                <span class="numbox"><input id="loadNum" type="number" min="0" step="10" inputmode="numeric"><span class="unit">g</span></span>
               </div>
-              <input id="slopeRange" type="range" min="0" max="30" value="0" aria-label="坂の角度スライダー">
+            </div>
+          </div>
+        </div>
+
+        <div class="bl-panel" id="panelPhysics">
+          <button class="bl-panel-head" aria-expanded="true"><span class="tri">▾</span>物理特性</button>
+          <div class="bl-panel-body">
+            <div class="field">
+              <label for="slopeNum">坂の角度</label>
+              <div class="ctrl">
+                <input id="slopeRange" type="range" min="0" max="30" value="0" aria-label="坂の角度スライダー">
+                <span class="numbox"><input id="slopeNum" type="number" min="0" max="45" step="1" inputmode="numeric"><span class="unit">°</span></span>
+              </div>
             </div>
             <div class="field">
-              <div class="row">
-                <label>床の転がりにくさ</label>
+              <label>床の転がりにくさ</label>
+              <div class="ctrl">
                 <div class="seg" role="group" aria-label="床の種類" id="floorSeg">
                   <button data-mu="0.02" aria-pressed="false">つるつる</button>
                   <button data-mu="0.05" aria-pressed="true">ふつう</button>
@@ -412,63 +643,37 @@
                 </div>
               </div>
             </div>
-            <div class="field">
-              <div class="row">
-                <label for="drumNum">巻き軸の半径</label>
-                <span class="numbox"><input id="drumNum" type="number" min="1" max="100" step="1" inputmode="numeric"> mm</span>
-              </div>
-              <input id="drumRange" type="range" min="3" max="30" value="10" aria-label="巻き軸半径スライダー">
-            </div>
           </div>
         </div>
       </div>
     </div>
-  </section>
-
-  <!-- ===== results ===== -->
-  <section class="editor" id="results" aria-label="計算結果">
-    <div class="editor-head">
-      <span class="etype">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10h3v10H4zm6.5 0V4h3v16h-3zM17 20v-7h3v7h-3z"/></svg>
-        計算結果
-      </span>
     </div>
-    <div class="editor-body">
-      <div class="cards">
-        <div class="card hero">
-          <div class="cap">最高速度</div>
-          <div class="val" id="resSpeed">–</div>
-          <div class="sub" id="resSpeedSub"></div>
-        </div>
-        <div class="card hero">
-          <div class="cap">持ち上げ（1個）</div>
-          <div class="val" id="resLift">–</div>
-          <div class="sub" id="resLiftSub"></div>
-        </div>
-        <div class="card">
-          <div class="cap">タイヤの力（合計）</div>
-          <div class="val" id="resForce">–</div>
-          <div class="sub" id="resForceSub"></div>
-        </div>
-        <div class="card">
-          <div class="cap">運べる荷物</div>
-          <div class="val" id="resCarry">–</div>
-          <div class="sub" id="resCarrySub"></div>
-        </div>
+
+    <!-- results: primary readouts first, detail rows below -->
+    <div class="side-pane" id="results" aria-label="計算結果" hidden>
+      <div class="res-head"><span>概要</span><span class="head-note" id="resPreset"></span></div>
+      <div class="res-row primary">
+        <div class="res-label">最高速度<span class="res-sub" id="resSpeedSub"></span></div>
+        <div class="res-val" id="resSpeed">–</div>
       </div>
+      <div class="res-row primary">
+        <div class="res-label">持ち上げ（1個）<span class="res-sub" id="resLiftSub"></span></div>
+        <div class="res-val" id="resLift">–</div>
+      </div>
+      <div class="res-row">
+        <div class="res-label">タイヤの力（合計）<span class="res-sub" id="resForceSub"></span></div>
+        <div class="res-val" id="resForce">–</div>
+      </div>
+      <div class="res-row">
+        <div class="res-label">運べる荷物<span class="res-sub" id="resCarrySub"></span></div>
+        <div class="res-val" id="resCarry">–</div>
+      </div>
+      <div class="res-detail-head">詳細</div>
       <div class="detail" id="detail"></div>
     </div>
-  </section>
 
-  <!-- ===== formulas ===== -->
-  <section class="editor" id="formulas" aria-label="計算のしかた">
-    <div class="editor-head">
-      <span class="etype">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l4 4v14H5V3zm10 1.5V8h3.5L15 4.5zM8 11h8v2H8v-2zm0 4h8v2H8v-2z"/></svg>
-        計算式
-      </span>
-    </div>
-    <div class="editor-body">
+    <!-- formulas -->
+    <div class="side-pane" id="formulas" aria-label="計算のしかた" hidden>
       <div class="flow" id="flow"></div>
       <ul class="caveats">
         <li>最高速度（無負荷）と最大トルクは同時に出ません。荷物が重いほど遅くなります。</li>
@@ -523,12 +728,30 @@
   }
 
   /* ---------- sliders (Blender-style filled fields) ---------- */
+  /* UI only: a plain filled bar normally; tick marks appear only while the
+     slider is being operated (dragging or keyboard focus). */
   function paintRange(rangeEl){
     var min = +rangeEl.min, max = +rangeEl.max, v = +rangeEl.value;
     var pct = max > min ? ((v - min) / (max - min)) * 100 : 0;
-    rangeEl.style.background =
-      "linear-gradient(90deg, #4772b3 " + pct + "%, #1f1f1f " + pct + "%)";
+    var scrubbing = rangeEl.classList.contains("scrubbing");
+    var fill = scrubbing ? "#3f6396" : "#5a5a5a";
+    rangeEl.style.background = (scrubbing ?
+      "repeating-linear-gradient(90deg, transparent 0 11px, rgba(0,0,0,.38) 11px 12px), " : "") +
+      "linear-gradient(90deg, " + fill + " " + pct + "%, #1f1f1f " + pct + "%)";
   }
+  document.querySelectorAll('input[type="range"]').forEach(function(rangeEl){
+    function scrubOn(){ rangeEl.classList.add("scrubbing"); paintRange(rangeEl); }
+    function scrubOff(){
+      if (rangeEl.classList.contains("scrubbing")){
+        rangeEl.classList.remove("scrubbing"); paintRange(rangeEl);
+      }
+    }
+    rangeEl.addEventListener("pointerdown", scrubOn);
+    rangeEl.addEventListener("focus", scrubOn);
+    rangeEl.addEventListener("blur", scrubOff);
+    window.addEventListener("pointerup", scrubOff);
+    window.addEventListener("pointercancel", scrubOff);
+  });
   function logSlider(rangeEl, min, max, get, set){
     function toPos(v){ return Math.round(1000 * (Math.log(v/min) / Math.log(max/min))); }
     function toVal(p){ return min * Math.pow(max/min, p/1000); }
@@ -600,11 +823,12 @@
     box.innerHTML = "";
     PRESETS.forEach(function(p){
       var b = document.createElement("button");
-      b.className = "preset" + (p.wide ? " wide" : "");
+      b.className = "preset";
       b.setAttribute("aria-pressed", state.presetId === p.id ? "true" : "false");
+      b.title = p.name + "（" + p.spec + "・" + fmt(p.rpm) + "rpm / " + trimNum(p.torque) + "gf·cm）";
       b.innerHTML = '<span class="name"></span><span class="spec"></span>';
       b.querySelector(".name").textContent = p.name;
-      b.querySelector(".spec").textContent = p.spec + " ・ " + fmt(p.rpm) + "rpm / " + trimNum(p.torque) + "gf·cm";
+      b.querySelector(".spec").textContent = p.id === "fa" ? "ギヤなし" : p.spec;
       b.addEventListener("click", function(){
         state.presetId = p.id;
         state.mode = p.mode;
@@ -648,14 +872,65 @@
   segWire($("floorSeg"), "data-mu", function(v){ state.mu = +v; update(); });
 
   /* ---------- Blender chrome: workspace tabs, panels, props tabs ---------- */
-  document.querySelectorAll(".workspaces button").forEach(function(b){
-    b.addEventListener("click", function(){
-      document.querySelectorAll(".workspaces button").forEach(function(x){ x.setAttribute("aria-current","false"); });
-      b.setAttribute("aria-current","true");
-      var el = $(b.getAttribute("data-goto"));
-      if (el) el.scrollIntoView({ behavior:"smooth", block:"start" });
+  /* Properties, results and formulas share one editor area; the top
+     workspace tabs and the editor's own tabs switch the same panes. */
+  function setSidePane(id){
+    ["props","results","formulas"].forEach(function(p){ $(p).hidden = p !== id; });
+    document.querySelectorAll("#sideTabs button").forEach(function(b){
+      b.setAttribute("aria-pressed", b.getAttribute("data-side-pane") === id ? "true" : "false");
     });
+    document.querySelectorAll(".workspaces button").forEach(function(b){
+      b.setAttribute("aria-current", b.getAttribute("data-goto") === id ? "true" : "false");
+    });
+  }
+  document.querySelectorAll(".workspaces button").forEach(function(b){
+    b.addEventListener("click", function(){ setSidePane(b.getAttribute("data-goto")); });
   });
+  document.querySelectorAll("#sideTabs button").forEach(function(b){
+    b.addEventListener("click", function(){ setSidePane(b.getAttribute("data-side-pane")); });
+  });
+
+  /* Area splitters: drag or arrow keys resize the neighbouring areas.
+     Sizes live in CSS variables for this session only. */
+  function clamp(v, lo, hi){ return Math.min(hi, Math.max(lo, v)); }
+  function wireSplitter(el, measure, apply, keyStep){
+    var startX = 0, startY = 0, startVal = 0, dragging = false;
+    el.addEventListener("pointerdown", function(e){
+      dragging = true; startX = e.clientX; startY = e.clientY; startVal = measure();
+      el.classList.add("dragging");
+      if (el.setPointerCapture) el.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    el.addEventListener("pointermove", function(e){
+      if (dragging) apply(startVal, e.clientX - startX, e.clientY - startY);
+    });
+    function end(){
+      if (!dragging) return;
+      dragging = false; el.classList.remove("dragging");
+    }
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+    el.addEventListener("keydown", function(e){
+      var d = keyStep(e.key);
+      if (d){ apply(measure(), d[0], d[1]); e.preventDefault(); }
+    });
+  }
+  var rootStyle = document.documentElement.style;
+  wireSplitter($("splitterV"),
+    function(){ return $("sideEditor").getBoundingClientRect().width; },
+    function(start, dx){ rootStyle.setProperty("--side-w", clamp(start - dx, 340, 560) + "px"); },
+    function(k){ return k === "ArrowLeft" ? [-12,0] : k === "ArrowRight" ? [12,0] : null; });
+  wireSplitter($("splitterMain"),
+    function(){ return $("scenePanel").getBoundingClientRect().height; },
+    function(start, dx, dy){
+      rootStyle.setProperty("--scene-h",
+        clamp(start + dy, 270, Math.max(300, window.innerHeight - 240)) + "px");
+    },
+    function(k){ return k === "ArrowUp" ? [0,-12] : k === "ArrowDown" ? [0,12] : null; });
+  wireSplitter($("splitterScene"),
+    function(){ return $("infoArea").getBoundingClientRect().height; },
+    function(start, dx, dy){ rootStyle.setProperty("--info-h", clamp(start - dy, 58, 260) + "px"); },
+    function(k){ return k === "ArrowUp" ? [0,-12] : k === "ArrowDown" ? [0,12] : null; });
   document.querySelectorAll(".bl-panel-head").forEach(function(head){
     head.addEventListener("click", function(){
       var open = head.getAttribute("aria-expanded") === "true";
@@ -672,7 +947,8 @@
       var head = panel.querySelector(".bl-panel-head");
       head.setAttribute("aria-expanded","true");
       head.nextElementSibling.hidden = false;
-      panel.scrollIntoView({ behavior:"smooth", block:"nearest" });
+      var main = document.querySelector(".props-main");
+      main.scrollTo({ top: panel.offsetTop, behavior:"smooth" });
     });
   });
 
@@ -845,6 +1121,7 @@
     /* status bar */
     var preset = null;
     PRESETS.forEach(function(p){ if (p.id === state.presetId) preset = p; });
+    $("resPreset").textContent = preset ? preset.name : "カスタム";
     $("statusbar").innerHTML =
       "<span>" + (preset ? preset.name : "カスタム") + "</span>" +
       "<span class='hide-s'>出力 <b>" + fmt(Math.round(calc.outRpm)) + " rpm</b> / <b>" + fmt(Math.round(calc.outTorque)) + " gf·cm</b></span>" +
@@ -858,8 +1135,13 @@
     state.scene = s;
     $("tabCarry").setAttribute("aria-pressed", s==="carry" ? "true":"false");
     $("tabLift").setAttribute("aria-pressed", s==="lift" ? "true":"false");
+    $("tbCarry").setAttribute("aria-pressed", s==="carry" ? "true":"false");
+    $("tbLift").setAttribute("aria-pressed", s==="lift" ? "true":"false");
+    $("sceneName").textContent = s==="carry" ? "Robot" : "Winch";
     update();
   }
+  $("tbCarry").addEventListener("click", function(){ setScene("carry"); });
+  $("tbLift").addEventListener("click", function(){ setScene("lift"); });
   $("tabCarry").addEventListener("click", function(){ setScene("carry"); });
   $("tabLift").addEventListener("click", function(){ setScene("lift"); });
 
@@ -874,12 +1156,17 @@
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduced) state.playing = false;
   function renderPlay(){
-    $("playIcon").innerHTML = state.playing
+    var icon = state.playing
       ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>'
       : '<path d="M8 5v14l11-7z"/>';
+    $("playIcon").innerHTML = icon;
+    $("tbPlayIcon").innerHTML = icon;
+    $("tbPlay").setAttribute("aria-pressed", state.playing ? "true" : "false");
     $("playBtn").setAttribute("aria-label", state.playing ? "一時停止" : "再生");
   }
-  $("playBtn").addEventListener("click", function(){ state.playing = !state.playing; renderPlay(); });
+  function togglePlay(){ state.playing = !state.playing; renderPlay(); }
+  $("playBtn").addEventListener("click", togglePlay);
+  $("tbPlay").addEventListener("click", togglePlay);
 
   /* ---------- canvas animation (Blender viewport) ---------- */
   var canvas = $("scene"), ctx = canvas.getContext("2d");
@@ -895,9 +1182,11 @@
   resize();
 
   var anim = { dist:0, wheel:0, scroll:0, liftH:0, liftDir:1, drum:0, t:0 };
-  $("resetBtn").addEventListener("click", function(){
+  function resetAnim(){
     anim.dist = 0; anim.scroll = 0; anim.liftH = 0; anim.liftDir = 1;
-  });
+  }
+  $("resetBtn").addEventListener("click", resetAnim);
+  $("tbReset").addEventListener("click", resetAnim);
 
   function rr(x,y,w,h,r){
     ctx.beginPath();
@@ -914,8 +1203,11 @@
 
   function viewportBg(scrollX){
     var g = ctx.createLinearGradient(0,0,0,H);
-    g.addColorStop(0,"#3a3a3a"); g.addColorStop(1,"#282828");
+    g.addColorStop(0,"#3b3b3b"); g.addColorStop(1,"#242424");
     ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+    var vg = ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.35,W/2,H/2,Math.max(W,H)*0.75);
+    vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,"rgba(0,0,0,.3)");
+    ctx.fillStyle = vg; ctx.fillRect(0,0,W,H);
     ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
     var step = 48, off = -((scrollX||0) % step);
     ctx.beginPath();
@@ -927,6 +1219,12 @@
     var cx = W-46, cy = 46;
     ctx.fillStyle = "rgba(30,30,30,.55)";
     ctx.beginPath(); ctx.arc(cx,cy,34,0,7); ctx.fill();
+    /* negative axes: small muted dots, like the Blender gizmo */
+    [[-15,0,"#7a3a3a"],[0,15,"#3f5f3f"]].forEach(function(n){
+      ctx.fillStyle = n[2];
+      ctx.beginPath(); ctx.arc(cx+n[0],cy+n[1],5,0,7); ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 1; ctx.stroke();
+    });
     var axes = [
       { dx:22, dy:0, c:"#d44a4a", t:"X" },
       { dx:0, dy:-22, c:"#5aa85a", t:"Y" }
@@ -945,17 +1243,18 @@
   }
   function objectLabel(name){
     ctx.fillStyle = C.accent;
-    ctx.beginPath(); ctx.arc(16,18,4,0,7); ctx.fill();
+    ctx.beginPath(); ctx.arc(60,18,4,0,7); ctx.fill();
     ctx.fillStyle = C.sub;
     ctx.font = "500 12px 'Noto Sans JP', sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText(name, 26, 22);
+    ctx.fillText(name, 70, 22);
   }
 
   function drawCarry(dt){
     var moving = calc.ratio < 1 && !calc.slipping;
     var v = moving ? calc.speed * calc.speedFactor : 0;
-    var pxPerM = 240;
+    var vs = Math.max(1, Math.min(1.4, H/430));
+    var pxPerM = 240 * vs;
     if (state.playing){
       anim.dist += v * dt * state.speedMul;
       anim.scroll += v * pxPerM * dt * state.speedMul;
@@ -965,7 +1264,7 @@
     viewportBg(anim.scroll*0.5);
 
     var th = Math.min(state.slope, 30) * Math.PI/180;
-    var gx = W*0.42, gy = H*0.76;
+    var gx = W*0.42, gy = H <= 430 ? H*0.76 : 430*0.76 + (H-430)*0.45;
     var dx = Math.cos(th), dy = -Math.sin(th);
     var nx = Math.sin(th), ny = Math.cos(th);
     var L = Math.max(W,H)*1.4;
@@ -1008,22 +1307,29 @@
       }
     }
 
+    /* soft contact shadow */
+    ctx.save();
+    ctx.translate(gx, gy + 5); ctx.rotate(-th); ctx.scale(1, 0.16);
+    ctx.fillStyle = "rgba(0,0,0,.3)";
+    ctx.beginPath(); ctx.arc(0, 0, 96*vs, 0, 7); ctx.fill();
+    ctx.restore();
+
     /* robot (selected object: orange outline) */
     var shake = (!moving && state.playing) ? Math.sin(anim.t*40)*1.4 : 0;
     ctx.save();
     ctx.translate(gx + shake, gy);
     ctx.rotate(-th);
 
-    var wheelR = Math.max(20, Math.min(46, state.wheel*0.62));
-    var chassisW = 168, chassisH = 34;
-    var baseY = -wheelR - 6;
+    var wheelR = Math.max(20, Math.min(46, state.wheel*0.62)) * vs;
+    var chassisW = 168*vs, chassisH = 34*vs;
+    var baseY = -wheelR - 6*vs;
 
     ctx.fillStyle = C.tire;
-    ctx.beginPath(); ctx.arc(-52, -wheelR*0.82, wheelR*0.82, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(-52*vs, -wheelR*0.82, wheelR*0.82, 0, 7); ctx.fill();
     ctx.strokeStyle = C.dark; ctx.lineWidth = 2; ctx.stroke();
 
-    var crate = Math.max(34, Math.min(96, 30 + Math.sqrt(state.load)*1.15));
-    var crateX = -crate/2 + 6, crateY = baseY - chassisH - crate;
+    var crate = Math.max(34, Math.min(96, 30 + Math.sqrt(state.load)*1.15)) * vs;
+    var crateX = -crate/2 + 6*vs, crateY = baseY - chassisH - crate;
     ctx.fillStyle = C.teal;
     rr(crateX, crateY, crate, crate, 3); ctx.fill();
     ctx.strokeStyle = C.accent; ctx.lineWidth = 2; ctx.stroke();
@@ -1034,21 +1340,21 @@
     ctx.stroke();
     ctx.fillStyle = C.dark;
     ctx.font = "700 14px 'Noto Sans JP', sans-serif";
-    ctx.fillText(fmtMass(state.load), 6, crateY + crate/2 + 5);
+    ctx.fillText(fmtMass(state.load), 6*vs, crateY + crate/2 + 5);
 
     ctx.fillStyle = C.panel;
     rr(-chassisW/2, baseY - chassisH, chassisW, chassisH, 4); ctx.fill();
     ctx.strokeStyle = C.accent; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = C.dark;
     ctx.font = "700 12px 'Noto Sans JP', sans-serif";
-    ctx.fillText("本体 " + fmtMass(state.body), -34, baseY - 12);
+    ctx.fillText("本体 " + fmtMass(state.body), -34*vs, baseY - 12*vs);
     /* origin dot */
     ctx.fillStyle = C.dark;
     ctx.beginPath(); ctx.arc(0, baseY - chassisH/2, 3.5, 0, 7); ctx.fill();
 
     /* omni wheel */
     ctx.save();
-    ctx.translate(46, -wheelR);
+    ctx.translate(46*vs, -wheelR);
     ctx.rotate(anim.wheel);
     ctx.fillStyle = C.tire;
     ctx.beginPath(); ctx.arc(0,0,wheelR,0,7); ctx.fill();
@@ -1081,8 +1387,8 @@
     if (moving && state.playing && v > 0.02){
       ctx.strokeStyle = C.faint; ctx.lineWidth = 2; ctx.globalAlpha = .6; ctx.lineCap="round";
       for (var s3=0;s3<3;s3++){
-        var ly = gy - 60 - s3*34 + Math.sin(anim.t*6+s3)*3;
-        var lx = gx - 120 - ((anim.t*260*(1+s3*0.3)) % 90);
+        var ly = gy - 60*vs - s3*34*vs + Math.sin(anim.t*6+s3)*3;
+        var lx = gx - 120*vs - ((anim.t*260*(1+s3*0.3)) % 90);
         ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 34 + v*60, ly); ctx.stroke();
       }
       ctx.globalAlpha = 1;
@@ -1091,12 +1397,13 @@
       ctx.fillStyle = C.bad;
       ctx.font = "700 16px 'Noto Sans JP', sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(calc.slipping ? "滑って登れない" : "力が足りない", gx, Math.max(28, gy - 195));
+      ctx.fillText(calc.slipping ? "滑って登れない" : "力が足りない", gx, Math.max(28, gy - 195*vs));
     }
 
     objectLabel("Robot");
     gizmo();
     $("playhead").style.left = ((anim.dist % 2) / 2 * 100) + "%";
+    $("frameNum").textContent = Math.round((anim.dist % 2) / 2 * 119) + 1;
     $("sceneStats").innerHTML =
       "<span>今の速さ <b>" + fmt(v,2) + " m/s</b></span>" +
       "<span>進んだ距離 <b>" + fmt(anim.dist,1) + " m</b></span>" +
@@ -1119,6 +1426,7 @@
     if (!canLift) anim.liftH = Math.max(0, anim.liftH - dt*0.4);
 
     viewportBg(0);
+    var vs = Math.max(1, Math.min(1.4, H/430));
     var gy = H*0.86, cx = W/2, topY = H*0.16;
 
     ctx.fillStyle = C.ground; ctx.fillRect(0, gy, W, H-gy);
@@ -1130,18 +1438,18 @@
     /* gantry */
     ctx.strokeStyle = "#8a8a8a"; ctx.lineWidth = 7; ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(cx-130, gy); ctx.lineTo(cx-130, topY);
-    ctx.moveTo(cx+130, gy); ctx.lineTo(cx+130, topY);
-    ctx.moveTo(cx-142, topY); ctx.lineTo(cx+142, topY);
+    ctx.moveTo(cx-130*vs, gy); ctx.lineTo(cx-130*vs, topY);
+    ctx.moveTo(cx+130*vs, gy); ctx.lineTo(cx+130*vs, topY);
+    ctx.moveTo(cx-142*vs, topY); ctx.lineTo(cx+142*vs, topY);
     ctx.stroke();
 
-    var drumR = Math.max(13, Math.min(34, state.drum*1.5));
+    var drumR = Math.max(13, Math.min(34, state.drum*1.5)) * vs;
     ctx.fillStyle = C.accent;
-    rr(cx-96, topY-17, 52, 34, 4); ctx.fill();
+    rr(cx-96*vs, topY-17*vs, 52*vs, 34*vs, 4); ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.font = "700 12px 'Noto Sans JP', sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("モーター", cx-70, topY+4);
+    ctx.fillText("モーター", cx-70*vs, topY+4);
 
     var shake = (!canLift && state.playing) ? Math.sin(anim.t*40)*1.2 : 0;
     ctx.save();
@@ -1163,7 +1471,7 @@
     ctx.fillText("巻き軸 r=" + trimNum(state.drum) + "mm", cx + drumR + 8, topY + 28);
     ctx.textAlign = "center";
 
-    var crate = Math.max(44, Math.min(110, 38 + Math.sqrt(state.load)*1.3));
+    var crate = Math.max(44, Math.min(110, 38 + Math.sqrt(state.load)*1.3)) * vs;
     var pxPerM = (gy - topY - crate - drumR) / maxH;
     var crateTop = gy - crate - anim.liftH*pxPerM;
     ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
@@ -1188,8 +1496,8 @@
     ctx.textAlign = "left";
     for (var hgt=0; hgt<=0.81; hgt+=0.2){
       var y = gy - hgt*pxPerM;
-      ctx.beginPath(); ctx.moveTo(cx+150, y); ctx.lineTo(cx+162, y); ctx.stroke();
-      ctx.fillText(hgt.toFixed(1)+"m", cx+166, y+4);
+      ctx.beginPath(); ctx.moveTo(cx+150*vs, y); ctx.lineTo(cx+162*vs, y); ctx.stroke();
+      ctx.fillText(hgt.toFixed(1)+"m", cx+166*vs, y+4);
     }
 
     if (!canLift){
@@ -1202,6 +1510,7 @@
     objectLabel("Winch");
     gizmo();
     $("playhead").style.left = (anim.liftH / maxH * 100) + "%";
+    $("frameNum").textContent = Math.round(anim.liftH / maxH * 119) + 1;
     $("sceneStats").innerHTML =
       "<span>上げる速さ <b>" + fmt(v*100,1) + " cm/s</b></span>" +
       "<span>今の高さ <b>" + fmt(anim.liftH*100,0) + " cm</b></span>" +
