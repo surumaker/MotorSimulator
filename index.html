@@ -10,16 +10,21 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@500;700&display=swap" rel="stylesheet" />
 <style>
-  /* Blender-style editor areas: flat panels, 1px separators, dense rows,
-     dark greys, blue only for the active/selected state, orange for the
-     selected object in the viewport. One radius (3px), one header height,
-     one row height across every editor. */
+  /* Blender-style editor areas: flat panels, dense rows, dark greys.
+     Colour system: blue is the base accent (active widgets, focus,
+     operating sliders, links, readouts). Other hues are reserved for
+     state only -- a brighter blue = selected object in the viewport, green =
+     running / OK, amber = warning, red = over the limit. Everything
+     else stays grey or in the blue family. No borders anywhere: areas,
+     buttons and fields are told apart by surface tone alone. One radius
+     (3px), one header height, one row height across every editor. */
   :root{
     --bg:#191919; --editor:#2b2b2b; --header:#222222;
     --field:#1e1e1e; --btn:#4a4a4a; --btn-hi:#585858; --btn-lo:#3f3f3f;
     --ink:#e8e8e8; --sub:#b2b2b2; --faint:#8a8a8a;
-    --line:#111111; --line2:#3a3a3a;
-    --accent:#ee8410; --active:#4772b3; --active-hi:#5685c6; --active-dim:#3f6396;
+    --blue:#4772b3; --blue-hi:#5685c6; --blue-dim:#3f6396;
+    --selected:#5b8fd0; --running:#4c7a43; --running-hi:#5d8f52;
+    --warn:#c99a3f; --bad:#c0453a;
     --good-bg:#2a3a22; --warn-bg:#3d3319; --bad-bg:#40231e;
     --head-h:28px; --row-h:22px; --radius:3px;
     --side-w:384px; --scene-h:min(52dvh,460px); --info-h:96px;
@@ -33,11 +38,11 @@
     -webkit-font-smoothing:antialiased;
   }
   button{font:inherit;color:inherit}
-  ::selection{background:var(--accent);color:#1a1a1a}
-  :focus-visible{outline:2px solid var(--active-hi);outline-offset:-1px}
+  ::selection{background:var(--blue);color:#fff}
+  :focus-visible{outline:2px solid var(--blue-hi);outline-offset:-1px}
   *{scrollbar-width:thin;scrollbar-color:#4d4d4d transparent}
   ::-webkit-scrollbar{width:9px;height:9px}
-  ::-webkit-scrollbar-thumb{background:#4d4d4d;border-radius:5px;border:2px solid var(--editor)}
+  ::-webkit-scrollbar-thumb{background:#4d4d4d;border-radius:5px}
   ::-webkit-scrollbar-track{background:transparent}
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
@@ -45,13 +50,13 @@
   .topbar{
     flex:none;height:34px;z-index:30;
     display:flex;align-items:stretch;gap:12px;padding:0 8px;
-    background:var(--header);border-bottom:1px solid var(--line);
+    background:var(--header);
   }
   .brand{display:flex;align-items:center;gap:8px;font-weight:700;white-space:nowrap}
   .brand .dot{width:17px;height:17px;border-radius:50%;flex:none;
     background:
       radial-gradient(circle at 50% 50%, #fff 0 17%, transparent 18%),
-      conic-gradient(from 205deg, #265787 0 38%, var(--accent) 38% 88%, #265787 88% 100%)}
+      conic-gradient(from 205deg, #265787 0 38%, var(--blue-hi) 38% 88%, #265787 88% 100%)}
   .workspaces{display:flex;gap:1px;margin:0 auto}
   .workspaces button{
     border:0;background:transparent;color:var(--sub);cursor:pointer;
@@ -62,7 +67,7 @@
   .workspaces button[aria-current="true"]{background:var(--editor);color:var(--ink)}
   .topbar .ctx{display:flex;align-items:center;gap:7px;white-space:nowrap}
   .ctx-label{color:var(--faint)}
-  .ctx-val{background:var(--field);border:1px solid var(--line);border-radius:var(--radius);padding:2px 9px;color:var(--sub)}
+  .ctx-val{background:var(--field);border-radius:var(--radius);padding:2px 9px;color:var(--sub)}
   @media (max-width:720px){ .topbar .ctx{display:none} .brand span:last-child{display:none}
     .workspaces button{padding:5px 10px 0} }
 
@@ -79,17 +84,17 @@
     #sideEditor{grid-area:side}
     #splitterV{grid-area:vsplit}
   }
-  .editor{background:var(--editor);border:1px solid var(--line);border-radius:var(--radius);
+  .editor{background:var(--editor);border-radius:var(--radius);
     overflow:hidden;display:flex;flex-direction:column;min-height:0;min-width:0}
   .editor-head{
     flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
-    background:var(--header);border-bottom:1px solid var(--line);
+    background:var(--header);
     padding:2px 8px;min-height:var(--head-h)}
   .editor-head .etype{display:flex;align-items:center;gap:7px;color:var(--sub);font-weight:500;white-space:nowrap}
   .editor-head .etype svg{width:20px;height:20px;padding:3px;fill:var(--sub);
-    background:#383838;border:1px solid var(--line);border-radius:var(--radius)}
+    background:#383838;border-radius:var(--radius)}
   .editor-head .spacer{flex:1}
-  .mode-pill{background:var(--btn);border:1px solid var(--line);border-radius:var(--radius);
+  .mode-pill{background:var(--btn);border-radius:var(--radius);
     padding:2px 10px;color:var(--ink);white-space:nowrap}
   .head-note{color:var(--faint);white-space:nowrap}
   @media (max-width:560px){ .mode-pill{display:none} }
@@ -112,35 +117,46 @@
   }
 
   /* ===== Blender widgets: joined enum buttons, flat ===== */
-  .seg{display:inline-flex;background:var(--btn);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  .seg{display:inline-flex;background:var(--btn);border-radius:var(--radius);overflow:hidden}
   .seg button{
-    border:0;border-right:1px solid rgba(0,0,0,.4);background:var(--btn);color:var(--ink);
+    border:0;background:var(--btn);color:var(--ink);
     font-weight:500;padding:3px 12px;cursor:pointer;min-height:24px;white-space:nowrap;
     transition:background .1s}
   .seg button:last-child{border-right:0}
   .seg button:hover{background:var(--btn-hi)}
   .seg button:active{background:var(--btn-lo)}
-  .seg button[aria-pressed="true"]{background:var(--active);color:#fff}
-  .seg button[aria-pressed="true"]:hover{background:var(--active-hi)}
-  .seg button[aria-pressed="true"]:active{background:var(--active-dim)}
+  .seg button[aria-pressed="true"]{background:var(--blue);color:#fff}
+  .seg button[aria-pressed="true"]:hover{background:var(--blue-hi)}
+  .seg button[aria-pressed="true"]:active{background:var(--blue-dim)}
   .seg button:disabled{background:#3a3a3a;color:#777;cursor:default}
   .seg.small button{padding:2px 10px;min-height:22px}
   @media (max-width:560px){ .seg button{padding:3px 8px} .seg.small button{padding:2px 8px} }
 
-  .icon-btn{display:inline-grid;place-items:center;width:28px;height:24px;border-radius:var(--radius);
-    border:1px solid var(--line);background:var(--btn);cursor:pointer;transition:background .1s}
+  .icon-btn{flex:none;display:inline-grid;place-items:center;width:28px;height:24px;border:0;border-radius:var(--radius);
+    background:var(--btn);cursor:pointer;transition:background .1s}
   .icon-btn:hover{background:var(--btn-hi)}
   .icon-btn:active{background:var(--btn-lo)}
   .icon-btn:disabled{background:#3a3a3a;cursor:default}
   .icon-btn:disabled svg{fill:#777}
   .icon-btn svg{width:13px;height:13px;fill:var(--ink)}
+  /* Play/pause always sits on a solid surface so it never vanishes
+     against the dark toolbar: blue with a white triangle while paused
+     (the action to press), green while running. */
+  #playBtn,#tbPlay{background:var(--blue)}
+  #playBtn:hover,#tbPlay:hover{background:var(--blue-hi)}
+  #playBtn:active,#tbPlay:active{background:var(--blue-dim)}
+  #playBtn svg,#tbPlay svg{fill:#fff;width:15px;height:15px}
+  #playBtn{width:36px}
+  #playBtn[aria-pressed="true"],#tbPlay[aria-pressed="true"]{background:var(--running)}
+  #playBtn[aria-pressed="true"]:hover,#tbPlay[aria-pressed="true"]:hover{background:var(--running-hi)}
+  #playBtn[aria-pressed="true"]:active,#tbPlay[aria-pressed="true"]:active{background:var(--running)}
 
   /* ===== viewport: an independent work area that fills its region ===== */
-  .viewport{position:relative;flex:1;min-height:140px;background:#2b2b2b}
+  .viewport{position:relative;flex:1;min-height:96px;background:#2b2b2b}
   canvas#scene{position:absolute;inset:0;width:100%;height:100%;display:block}
   .v-toolbar{
     position:absolute;z-index:2;left:6px;top:8px;display:flex;flex-direction:column;gap:2px;
-    background:rgba(34,34,34,.92);border:1px solid var(--line);border-radius:var(--radius);padding:3px}
+    background:rgba(34,34,34,.92);border-radius:var(--radius);padding:3px}
   .v-toolbar button{
     width:30px;height:30px;border:0;border-radius:var(--radius);background:transparent;cursor:pointer;
     display:grid;place-items:center;transition:background .1s}
@@ -148,18 +164,18 @@
   .v-toolbar button:hover{background:#454545}
   .v-toolbar button:hover svg{fill:var(--ink)}
   .v-toolbar button:active{background:#383838}
-  .v-toolbar button[aria-pressed="true"]{background:var(--active)}
+  .v-toolbar button[aria-pressed="true"]{background:var(--blue)}
   .v-toolbar button[aria-pressed="true"] svg{fill:#fff}
   .v-toolbar button:disabled{cursor:default}
   .v-toolbar button:disabled svg{fill:#666}
-  .v-toolbar .tb-sep{height:1px;background:var(--line2);margin:3px 2px}
+  .v-toolbar .tb-sep{height:4px}
   .n-panel{
     position:absolute;z-index:2;top:92px;right:8px;min-width:152px;
-    background:rgba(34,34,34,.92);border:1px solid var(--line);border-radius:var(--radius);
+    background:rgba(34,34,34,.92);border-radius:var(--radius);
     padding:7px 10px;color:var(--sub)}
   .n-panel .n-title{color:var(--ink);font-weight:700;margin-bottom:4px;
-    padding-bottom:4px;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:6px}
-  .n-panel .n-title::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
+    padding-bottom:4px;display:flex;align-items:center;gap:6px}
+  .n-panel .n-title::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--selected)}
   .n-panel span{display:flex;justify-content:space-between;gap:14px;padding:2px 0}
   .n-panel b{color:var(--ink);font-family:"IBM Plex Mono",monospace;font-weight:700;
     font-variant-numeric:tabular-nums}
@@ -168,26 +184,27 @@
   /* ===== timeline: its own strip directly under the viewport ===== */
   .timeline{
     flex:none;display:flex;align-items:center;gap:6px;
-    background:var(--header);border-top:1px solid var(--line);padding:4px 8px}
+    background:var(--header);padding:4px 8px}
   .timeline .track{position:relative;flex:1;height:24px;background:#1e1e1e;
-    border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;
+    border-radius:var(--radius);overflow:hidden;
     background-image:repeating-linear-gradient(90deg, transparent 0 39px, #2e2e2e 39px 40px)}
   .timeline .tick{position:absolute;top:3px;transform:translateX(3px);
     font-family:"IBM Plex Mono",monospace;font-size:9.5px;color:var(--faint);
     font-variant-numeric:tabular-nums}
-  .timeline .playhead{position:absolute;top:0;bottom:0;width:2px;background:var(--active-hi);left:0}
+  .timeline .playhead{position:absolute;top:0;bottom:0;width:2px;background:var(--blue-hi);left:0}
   .timeline .playhead::before{content:"";position:absolute;top:0;left:-4px;
-    border:5px solid transparent;border-top:6px solid var(--active-hi)}
+    border:5px solid transparent;border-top:6px solid var(--blue-hi)}
   .frame-box{display:flex;align-items:center;gap:6px;color:var(--faint);font-size:11px;white-space:nowrap}
-  .frame-box b{background:var(--active);color:#fff;font-family:"IBM Plex Mono",monospace;
+  .frame-box b{background:var(--blue);color:#fff;font-family:"IBM Plex Mono",monospace;
     font-weight:700;border-radius:var(--radius);padding:2px 0;min-width:44px;text-align:center;
     font-variant-numeric:tabular-nums}
   @media (max-width:560px){.frame-box span{display:none}}
 
   /* ===== verdict + force, under the timeline ===== */
-  .info-area{flex:none;overflow:auto;background:var(--editor)}
+  /* shrink/scroll before the timeline ever gets pushed out of the panel */
+  .info-area{flex:0 1 auto;min-height:0;overflow:auto;background:var(--editor)}
   @media (min-width:1024px){ .info-area{height:var(--info-h)} }
-  .verdict{margin:0;padding:7px 10px;font-weight:500;border-top:1px solid var(--line)}
+  .verdict{margin:0;padding:7px 10px;font-weight:500;}
   .verdict::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;
     background:currentColor;margin-right:8px}
   .verdict.good{background:var(--good-bg);color:#cdeabd}
@@ -199,9 +216,10 @@
   .forcebar .lbl span:last-child{font-family:"IBM Plex Mono",monospace;color:var(--ink);
     white-space:nowrap;font-variant-numeric:tabular-nums}
   .forcebar .track{position:relative;height:10px;border-radius:2px;background:var(--field);
-    border:1px solid var(--line);overflow:hidden}
-  .forcebar .fill{height:100%;background:var(--active);transition:width .25s ease}
-  .forcebar .fill.over{background:#c0453a}
+    overflow:hidden}
+  .forcebar .fill{height:100%;background:var(--blue);transition:width .25s ease}
+  .forcebar .fill.warn{background:var(--warn)}
+  .forcebar .fill.over{background:var(--bad)}
 
   /* ===== side editor: properties / results / formulas in one area ===== */
   .side-pane{flex:1;min-height:0;overflow:auto}
@@ -211,7 +229,7 @@
   .props-flex{display:flex;align-items:stretch;flex:1;min-height:0;min-width:0}
   .props-tabs{
     flex:none;display:flex;flex-direction:column;gap:2px;padding:6px 4px;overflow:auto;
-    background:var(--header);border-right:1px solid var(--line)}
+    background:var(--header);}
   .props-tabs button{
     width:30px;height:30px;border:0;border-radius:var(--radius);background:transparent;cursor:pointer;
     display:grid;place-items:center;transition:background .1s}
@@ -227,21 +245,21 @@
   .bl-panel{margin:0}
   .bl-panel-head{
     width:100%;display:flex;align-items:center;gap:5px;text-align:left;cursor:pointer;
-    background:transparent;border:0;border-bottom:1px solid #232323;border-radius:0;
+    background:transparent;border:0;border-radius:0;
     padding:0 8px;font-weight:600;min-height:24px;transition:background .1s}
   .bl-panel-head:hover{background:#313131}
   .bl-panel-head:active{background:#363636}
   .bl-panel-head .tri{color:var(--faint);font-size:8px;width:11px;text-align:center;flex:none;transition:transform .15s}
   .bl-panel-head[aria-expanded="false"] .tri{transform:rotate(-90deg)}
-  .bl-panel-body{padding:6px 8px 8px 12px;border-bottom:1px solid var(--line)}
+  .bl-panel-body{padding:6px 8px 8px 12px;}
   .bl-panel-body[hidden]{display:none}
 
   /* Presets as a compact list (Blender UIList): one row each, ratio right. */
   .presets{display:flex;flex-direction:column;background:#242424;
-    border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+    border-radius:var(--radius);overflow:hidden}
   .preset{
     display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;
-    border:0;border-bottom:1px solid #303030;background:transparent;border-radius:0;
+    border:0;background:transparent;border-radius:0;
     padding:0 9px;min-height:28px;text-align:left;cursor:pointer;transition:background .1s}
   .preset:last-child{border-bottom:0}
   .preset:hover{background:#383838}
@@ -249,8 +267,8 @@
   .preset .name{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .preset .spec{font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--faint);
     text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .preset[aria-pressed="true"]{background:var(--active-dim);color:#fff}
-  .preset[aria-pressed="true"]:hover{background:var(--active)}
+  .preset[aria-pressed="true"]{background:var(--blue-dim);color:#fff}
+  .preset[aria-pressed="true"]:hover{background:var(--blue)}
   .preset[aria-pressed="true"] .spec{color:#d6e4f5}
   .preset:disabled{color:#777;cursor:default}
   .note{font-size:11px;color:var(--faint);line-height:1.55;margin:4px 0 3px}
@@ -275,16 +293,16 @@
   .numbox{
     position:relative;flex:0 0 96px;width:96px;min-width:0;display:flex;align-items:center;
     height:var(--row-h);
-    background:var(--field);border:1px solid var(--line);border-radius:var(--radius);
+    background:var(--field);border-radius:var(--radius);
     font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;
-    transition:border-color .12s,background .12s}
+    transition:background .12s}
   .numbox::before,.numbox::after{
     position:absolute;top:50%;transform:translateY(-50%);font-size:13px;line-height:1;
     color:#8a8a8a;opacity:0;transition:opacity .12s;pointer-events:none}
   .numbox::before{content:"9";left:3px}
   .numbox::after{content:"a";right:3px}
   .numbox:hover::before,.numbox:hover::after{opacity:.55}
-  .numbox:focus-within{border-color:var(--active-hi);background:#232323}
+  .numbox:focus-within{background:#2b3644}
   .numbox:focus-within::before,.numbox:focus-within::after{opacity:.85;color:#c8c8c8}
   .numbox input{
     flex:1;width:0;min-width:0;height:100%;font:inherit;font-size:12.5px;font-weight:500;color:var(--ink);
@@ -302,19 +320,18 @@
   .ctrl input[type="range"]{flex:1 1 0;min-width:0;width:auto}
   input[type="range"]{
     -webkit-appearance:none;appearance:none;width:100%;height:var(--row-h);margin:0;cursor:pointer;
-    background:#1f1f1f;border:1px solid var(--line);border-radius:var(--radius)}
-  input[type="range"]:hover{border-color:#000}
-  input[type="range"]:focus-visible{outline:2px solid var(--active-hi);outline-offset:-1px}
+    background:#1f1f1f;border-radius:var(--radius)}
+  input[type="range"]:focus-visible{outline:2px solid var(--blue-hi);outline-offset:-1px}
   input[type="range"]:disabled{cursor:default;opacity:.45}
   input[type="range"]::-webkit-slider-thumb{
     -webkit-appearance:none;width:7px;height:18px;border-radius:2px;
-    background:#7a7a7a;border:1px solid #141414;transition:background .1s}
+    background:#7a7a7a;transition:background .1s}
   input[type="range"]:hover::-webkit-slider-thumb{background:#8c8c8c}
-  input[type="range"]:active::-webkit-slider-thumb{background:var(--active-hi)}
+  input[type="range"]:active::-webkit-slider-thumb{background:var(--blue-hi)}
   input[type="range"]::-moz-range-thumb{
-    width:7px;height:18px;border-radius:2px;background:#7a7a7a;border:1px solid #141414}
+    width:7px;height:18px;border-radius:2px;background:#7a7a7a;}
   input[type="range"]:hover::-moz-range-thumb{background:#8c8c8c}
-  input[type="range"]:active::-moz-range-thumb{background:var(--active-hi)}
+  input[type="range"]:active::-moz-range-thumb{background:var(--blue-hi)}
   input[type="range"]::-moz-range-track{background:transparent}
   @media (max-width:560px){
     .props-main{--label-col:92px}
@@ -328,10 +345,10 @@
   /* ===== results: readout rows, primary first, no big cards ===== */
   #results,#formulas{padding:2px 10px 12px}
   .res-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
-    min-height:24px;border-bottom:1px solid #232323;font-weight:600}
+    min-height:24px;font-weight:600}
   .res-head .head-note{font-weight:400}
   .res-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:14px;
-    padding:7px 2px;border-bottom:1px solid #383838}
+    padding:7px 2px;}
   .res-row:hover{background:rgba(255,255,255,.025)}
   .res-label{color:var(--sub)}
   .res-sub{display:block;font-size:11px;color:var(--faint);margin-top:2px;line-height:1.5}
@@ -340,9 +357,9 @@
   .res-row.primary .res-val{font-size:21px}
   .res-val small{font-size:11px;font-weight:500;color:var(--faint)}
   .res-detail-head{font-weight:600;min-height:24px;display:flex;align-items:center;
-    margin-top:8px;border-bottom:1px solid #232323}
+    margin-top:8px;}
   .detail{font-size:12px}
-  .detail div{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid #383838;padding:5px 2px}
+  .detail div{display:flex;justify-content:space-between;gap:14px;padding:5px 2px}
   .detail div:hover{background:rgba(255,255,255,.025)}
   .detail span{color:var(--sub);white-space:nowrap}
   .detail b{font-family:"IBM Plex Mono",monospace;text-align:right;font-weight:700;
@@ -350,10 +367,10 @@
 
   /* ===== formulas: flat step panels, one header tone ===== */
   .flow{display:grid;gap:6px;padding-top:8px}
-  .flow .stepbox{background:#262626;border:1px solid var(--line);border-radius:var(--radius);
+  .flow .stepbox{background:#262626;border-radius:var(--radius);
     padding:0 10px 8px;font-size:12px;line-height:1.75;color:#dcdcdc;overflow:hidden}
   .flow .stepbox b.t{display:block;font-size:11.5px;color:var(--ink);font-weight:600;
-    margin:0 -10px 6px;padding:4px 10px;background:#383838;border-bottom:1px solid var(--line)}
+    margin:0 -10px 6px;padding:4px 10px;background:#383838;}
   .flow .mono{font-family:"IBM Plex Mono",monospace;font-weight:700;color:#9db8d9;
     font-variant-numeric:tabular-nums}
   .arrow{display:none}
@@ -365,7 +382,7 @@
     flex:none;display:flex;align-items:center;gap:16px;padding:0 12px;
     height:calc(26px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
     padding-bottom:max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
-    background:var(--header);border-top:1px solid var(--line);
+    background:var(--header);
     color:var(--sub);white-space:nowrap;overflow:hidden}
   .statusbar::before{content:"スライダーをドラッグ：値を調整";color:var(--faint)}
   .statusbar b{color:var(--ink);font-family:"IBM Plex Mono",monospace;font-weight:700;
@@ -430,7 +447,7 @@
         </button>
         <div class="tb-sep" aria-hidden="true"></div>
         <button id="tbPlay" aria-pressed="true" aria-label="再生／一時停止" title="再生／一時停止">
-          <svg id="tbPlayIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+          <svg id="tbPlayIcon" viewBox="0 0 24 24" aria-hidden="true"><path id="tbPlayPath" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
         </button>
         <button id="tbReset" aria-label="距離と高さをリセット" title="リセット">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
@@ -448,7 +465,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
       </button>
       <button class="icon-btn" id="playBtn" aria-label="一時停止">
-        <svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+        <svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path id="playPath" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
       </button>
       <div class="track" aria-hidden="true">
         <span class="tick" style="left:0%">1</span>
@@ -1073,7 +1090,8 @@
       $("forceLbl").textContent = "必要な力";
       $("forceVal").textContent = fmt(Math.round(calc.reqForce)) + " gf / " + fmt(Math.round(calc.forceTotal)) + " gf";
       fill.style.width = Math.min(100, calc.ratio*100) + "%";
-      fill.className = "fill" + ((calc.ratio>=1 || calc.slipping) ? " over" : "");
+      fill.className = "fill" + ((calc.ratio>=1 || calc.slipping) ? " over"
+        : (calc.ratio>=0.65 || calc.gripRatio>=0.85) ? " warn" : "");
       if (calc.slipping){
         v.className = "verdict bad";
         v.innerHTML = '<span class="big">滑って登れません</span>（グリップ不足・必要μ ' + fmt(calc.gripNeed,2) + " &gt; 上限 " + fmt(calc.gripMu,2) + "）";
@@ -1093,7 +1111,7 @@
       $("forceLbl").textContent = "荷物の重さ";
       $("forceVal").textContent = fmtMass(state.load) + " / " + fmtMass(calc.liftPer);
       fill.style.width = Math.min(100, calc.liftRatio*100) + "%";
-      fill.className = "fill" + (calc.liftRatio>=1 ? " over" : "");
+      fill.className = "fill" + (calc.liftRatio>=1 ? " over" : calc.liftRatio>=0.65 ? " warn" : "");
       if (calc.liftRatio >= 1){
         v.className = "verdict bad";
         v.innerHTML = '<span class="big">持ち上がりません</span>（上限 ' + fmtMass(calc.liftPer) + "）";
@@ -1156,13 +1174,15 @@
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduced) state.playing = false;
   function renderPlay(){
-    var icon = state.playing
-      ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>'
-      : '<path d="M8 5v14l11-7z"/>';
-    $("playIcon").innerHTML = icon;
-    $("tbPlayIcon").innerHTML = icon;
+    /* Swap the path data directly; innerHTML on an SVG element is not
+       reliable in every mobile browser and can leave an empty button. */
+    var d = state.playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M8 5v14l11-7z";
+    $("playPath").setAttribute("d", d);
+    $("tbPlayPath").setAttribute("d", d);
     $("tbPlay").setAttribute("aria-pressed", state.playing ? "true" : "false");
+    $("playBtn").setAttribute("aria-pressed", state.playing ? "true" : "false");
     $("playBtn").setAttribute("aria-label", state.playing ? "一時停止" : "再生");
+    $("tbPlay").setAttribute("aria-label", state.playing ? "一時停止" : "再生");
   }
   function togglePlay(){ state.playing = !state.playing; renderPlay(); }
   $("playBtn").addEventListener("click", togglePlay);
@@ -1194,11 +1214,18 @@
     ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
   }
 
+  /* Same colour system as the chrome: blue family + greys for the
+     objects, red only for the over-limit message. The robot outline is
+     a dark blue-grey close to the load's edge (just a touch lighter, so
+     the two still separate where the load sits on the chassis), kept
+     thin and drawn only around the robot itself (chassis, wheels,
+     drum). Axes keep the muted Blender red/green. */
   var C = {
-    ink:"#e6e6e6", sub:"#a3a3a3", faint:"#7d7d7d", accent:"#e87d0d",
-    teal:"#3fa9c4", panel:"#f2b63d", tire:"#e9edf1", dark:"#262626",
+    ink:"#e6e6e6", sub:"#a3a3a3", faint:"#7d7d7d", selected:"#5b8fd0", outline:"#3a5068", edge:"#33465c",
+    blue:"#4772b3", crate:"#7fa3c4", panel:"#c9ced4", roller:"#6b87a3",
+    tire:"#e9edf1", dark:"#262626",
     ground:"#262626", bad:"#ff6a5e",
-    grid:"rgba(255,255,255,.055)", axisX:"rgba(224,60,60,.6)", axisY:"rgba(90,180,90,.45)"
+    grid:"rgba(255,255,255,.055)", axisX:"rgba(200,80,70,.45)", axisY:"rgba(100,170,100,.35)"
   };
 
   function viewportBg(scrollX){
@@ -1220,14 +1247,14 @@
     ctx.fillStyle = "rgba(30,30,30,.55)";
     ctx.beginPath(); ctx.arc(cx,cy,34,0,7); ctx.fill();
     /* negative axes: small muted dots, like the Blender gizmo */
-    [[-15,0,"#7a3a3a"],[0,15,"#3f5f3f"]].forEach(function(n){
+    [[-15,0,"#6e3a3a"],[0,15,"#3a523a"]].forEach(function(n){
       ctx.fillStyle = n[2];
       ctx.beginPath(); ctx.arc(cx+n[0],cy+n[1],5,0,7); ctx.fill();
       ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 1; ctx.stroke();
     });
     var axes = [
-      { dx:22, dy:0, c:"#d44a4a", t:"X" },
-      { dx:0, dy:-22, c:"#5aa85a", t:"Y" }
+      { dx:22, dy:0, c:"#c0504a", t:"X" },
+      { dx:0, dy:-22, c:"#5f9e5f", t:"Y" }
     ];
     ctx.font = "700 10px 'IBM Plex Mono', monospace";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -1242,7 +1269,7 @@
     ctx.textBaseline = "alphabetic";
   }
   function objectLabel(name){
-    ctx.fillStyle = C.accent;
+    ctx.fillStyle = C.selected;
     ctx.beginPath(); ctx.arc(60,18,4,0,7); ctx.fill();
     ctx.fillStyle = C.sub;
     ctx.font = "500 12px 'Noto Sans JP', sans-serif";
@@ -1314,7 +1341,7 @@
     ctx.beginPath(); ctx.arc(0, 0, 96*vs, 0, 7); ctx.fill();
     ctx.restore();
 
-    /* robot (selected object: orange outline) */
+    /* robot (thin dark blue-grey outline, close to the load's edge) */
     var shake = (!moving && state.playing) ? Math.sin(anim.t*40)*1.4 : 0;
     ctx.save();
     ctx.translate(gx + shake, gy);
@@ -1326,14 +1353,14 @@
 
     ctx.fillStyle = C.tire;
     ctx.beginPath(); ctx.arc(-52*vs, -wheelR*0.82, wheelR*0.82, 0, 7); ctx.fill();
-    ctx.strokeStyle = C.dark; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = C.outline; ctx.lineWidth = 1.5; ctx.stroke();
 
     var crate = Math.max(34, Math.min(96, 30 + Math.sqrt(state.load)*1.15)) * vs;
     var crateX = -crate/2 + 6*vs, crateY = baseY - chassisH - crate;
-    ctx.fillStyle = C.teal;
+    ctx.fillStyle = C.crate;
     rr(crateX, crateY, crate, crate, 3); ctx.fill();
-    ctx.strokeStyle = C.accent; ctx.lineWidth = 2; ctx.stroke();
-    ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 1.6;
+    ctx.strokeStyle = C.edge; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = "rgba(38,54,70,.45)"; ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(crateX, crateY); ctx.lineTo(crateX+crate, crateY+crate);
     ctx.moveTo(crateX+crate, crateY); ctx.lineTo(crateX, crateY+crate);
@@ -1344,7 +1371,7 @@
 
     ctx.fillStyle = C.panel;
     rr(-chassisW/2, baseY - chassisH, chassisW, chassisH, 4); ctx.fill();
-    ctx.strokeStyle = C.accent; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = C.outline; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = C.dark;
     ctx.font = "700 12px 'Noto Sans JP', sans-serif";
     ctx.fillText("本体 " + fmtMass(state.body), -34*vs, baseY - 12*vs);
@@ -1358,7 +1385,7 @@
     ctx.rotate(anim.wheel);
     ctx.fillStyle = C.tire;
     ctx.beginPath(); ctx.arc(0,0,wheelR,0,7); ctx.fill();
-    ctx.strokeStyle = C.accent; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.strokeStyle = C.outline; ctx.lineWidth = 1.5; ctx.stroke();
     /* dark spokes so the rotation reads clearly */
     ctx.strokeStyle = "#2f3a42"; ctx.lineWidth = Math.max(4, wheelR*0.15);
     ctx.lineCap = "round";
@@ -1374,7 +1401,7 @@
       ctx.save();
       ctx.translate(Math.cos(a)*wheelR*0.82, Math.sin(a)*wheelR*0.82);
       ctx.rotate(a + Math.PI/2);
-      ctx.fillStyle = C.accent;
+      ctx.fillStyle = C.roller;
       rr(-wheelR*0.16, -wheelR*0.09, wheelR*0.32, wheelR*0.18, wheelR*0.09); ctx.fill();
       ctx.restore();
     }
@@ -1444,8 +1471,9 @@
     ctx.stroke();
 
     var drumR = Math.max(13, Math.min(34, state.drum*1.5)) * vs;
-    ctx.fillStyle = C.accent;
+    ctx.fillStyle = C.blue;
     rr(cx-96*vs, topY-17*vs, 52*vs, 34*vs, 4); ctx.fill();
+    ctx.strokeStyle = C.outline; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = "#ffffff";
     ctx.font = "700 12px 'Noto Sans JP', sans-serif";
     ctx.textAlign = "center";
@@ -1457,7 +1485,7 @@
     ctx.rotate(anim.drum);
     ctx.fillStyle = C.tire;
     ctx.beginPath(); ctx.arc(0,0,drumR,0,7); ctx.fill();
-    ctx.strokeStyle = C.accent; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.strokeStyle = C.outline; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.strokeStyle = "#2f3a42"; ctx.lineWidth = 4;
     for (var j=0;j<4;j++){
       var a = j/4*Math.PI*2;
@@ -1479,10 +1507,10 @@
     ctx.moveTo(cx + shake, topY + drumR*0.4);
     ctx.lineTo(cx, crateTop);
     ctx.stroke();
-    ctx.fillStyle = C.teal;
+    ctx.fillStyle = C.crate;
     rr(cx-crate/2, crateTop, crate, crate, 3); ctx.fill();
-    ctx.strokeStyle = C.accent; ctx.lineWidth = 2; ctx.stroke();
-    ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 1.6;
+    ctx.strokeStyle = C.edge; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = "rgba(38,54,70,.45)"; ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(cx-crate/2, crateTop); ctx.lineTo(cx+crate/2, crateTop+crate);
     ctx.moveTo(cx+crate/2, crateTop); ctx.lineTo(cx-crate/2, crateTop+crate);
