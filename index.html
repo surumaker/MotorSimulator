@@ -1,0 +1,1233 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>モーター計算シミュレーター</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<style>
+  /* Blender-style workspace: dark editors, orange selection, blue active toggles */
+  :root{
+    --bg:#191919; --editor:#282828; --editor2:#303030; --header:#232323;
+    --field:#1f1f1f; --btn:#3d3d3d; --btn-hi:#4a4a4a;
+    --ink:#e6e6e6; --sub:#a3a3a3; --faint:#7d7d7d;
+    --line:#161616; --line2:#3a3a3a;
+    --accent:#e87d0d; --active:#4772b3;
+    --good:#7ac74f; --warn:#e8b93e; --bad:#ff6a5e;
+    --good-bg:#26351f; --warn-bg:#3a3018; --bad-bg:#3d201c;
+    /* canvas */
+    --teal:#4f7d8c; --panel:#4d4d4d; --sky:#333333; --ground:#242424;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Noto Sans JP","Hiragino Kaku Gothic ProN",sans-serif;
+    font-size:13px; line-height:1.55;
+    padding-bottom:calc(34px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+  }
+  button{font:inherit;color:inherit}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+  /* ===== top bar ===== */
+  .topbar{
+    position:sticky;top:0;z-index:30;height:38px;
+    display:flex;align-items:center;gap:14px;padding:0 10px;
+    background:linear-gradient(#2e2e2e,#262626);border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex;align-items:center;gap:8px;font-weight:700;white-space:nowrap}
+  .brand .dot{width:16px;height:16px;border-radius:50%;flex:none;
+    background:radial-gradient(circle at 50% 50%, #fff 0 22%, var(--accent) 24% 62%, #265787 64% 100%)}
+  .workspaces{display:flex;gap:2px;margin:0 auto}
+  .workspaces button{
+    border:0;background:transparent;color:var(--sub);cursor:pointer;
+    padding:5px 14px;border-radius:5px 5px 0 0;font-weight:500;min-height:30px}
+  .workspaces button:hover{color:var(--ink)}
+  .workspaces button[aria-current="true"]{background:var(--editor);color:var(--ink);box-shadow:inset 0 2px 0 var(--accent)}
+  .topbar .ctx{color:var(--faint);font-size:12px;white-space:nowrap}
+  @media (max-width:720px){ .topbar .ctx{display:none} .brand span{display:none} }
+
+  /* ===== editor grid ===== */
+  .workspace{
+    display:grid;gap:3px;padding:3px;
+    grid-template-columns:1fr;
+    grid-template-areas:"scene" "props" "results" "formulas";
+  }
+  @media (min-width:1024px){
+    .workspace{grid-template-columns:minmax(0,1fr) 368px;
+      grid-template-areas:"scene props" "results props" "formulas props";align-items:start}
+    #props{position:sticky;top:41px;max-height:calc(100dvh - 82px);overflow:auto}
+  }
+  #scenePanel{grid-area:scene} #props{grid-area:props}
+  #results{grid-area:results} #formulas{grid-area:formulas}
+
+  .editor{background:var(--editor);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .editor-head{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    background:var(--header);border-bottom:1px solid var(--line);
+    padding:5px 10px;min-height:36px}
+  .editor-head .etype{display:flex;align-items:center;gap:7px;color:var(--sub);font-weight:500;white-space:nowrap}
+  .editor-head .etype svg{width:15px;height:15px;fill:var(--sub)}
+  .editor-head .spacer{flex:1}
+  .editor-body{padding:12px}
+
+  /* ===== Blender-ish controls ===== */
+  .seg{display:inline-flex;background:#1c1c1c;border:1px solid var(--line);border-radius:5px;padding:2px;gap:2px}
+  .seg button{
+    border:0;background:linear-gradient(var(--btn-hi),var(--btn));color:var(--ink);
+    font-weight:500;font-size:12.5px;padding:5px 13px;border-radius:4px;cursor:pointer;min-height:28px}
+  .seg button:hover{background:linear-gradient(#565656,#484848)}
+  .seg button[aria-pressed="true"]{background:linear-gradient(#5583c4,var(--active));color:#fff}
+  .seg.small button{padding:4px 10px;font-size:12px;min-height:26px}
+  .mode-seg{width:100%} .mode-seg button{flex:1}
+  .count-seg button{min-width:42px}
+
+  .icon-btn{display:inline-grid;place-items:center;width:30px;height:28px;border-radius:4px;
+    border:1px solid var(--line);background:linear-gradient(var(--btn-hi),var(--btn));cursor:pointer}
+  .icon-btn:hover{background:linear-gradient(#565656,#484848)}
+  .icon-btn svg{width:14px;height:14px;fill:var(--ink)}
+
+  /* ===== viewport ===== */
+  .viewport{position:relative;background:#2b2b2b}
+  canvas#scene{width:100%;height:320px;display:block}
+  @media (min-width:1024px){canvas#scene{height:400px}}
+  .n-panel{
+    position:absolute;top:10px;right:10px;min-width:148px;
+    background:rgba(35,35,35,.88);border:1px solid var(--line);border-radius:5px;
+    padding:8px 10px;font-size:12px;color:var(--sub)}
+  .n-panel .n-title{color:var(--ink);font-weight:700;font-size:12px;margin-bottom:5px;
+    padding-bottom:5px;border-bottom:1px solid var(--line2)}
+  .n-panel span{display:flex;justify-content:space-between;gap:14px;padding:2px 0}
+  .n-panel b{color:var(--ink);font-family:"IBM Plex Mono",monospace;font-weight:700}
+  @media (max-width:560px){.n-panel{display:none}}
+
+  .timeline{
+    display:flex;align-items:center;gap:8px;
+    background:var(--header);border-top:1px solid var(--line);padding:5px 10px}
+  .timeline .track{position:relative;flex:1;height:22px;background:#1e1e1e;
+    border:1px solid var(--line);border-radius:4px;overflow:hidden;
+    background-image:repeating-linear-gradient(90deg, transparent 0 39px, #333 39px 40px)}
+  .timeline .playhead{position:absolute;top:0;bottom:0;width:2px;background:var(--active);left:0}
+  .timeline .playhead::before{content:"";position:absolute;top:0;left:-4px;
+    border:5px solid transparent;border-top:6px solid var(--active)}
+
+  .verdict{margin:0;padding:9px 12px;font-weight:500;font-size:13px;border-top:1px solid var(--line)}
+  .verdict.good{background:var(--good-bg);color:#cdeabd}
+  .verdict.warn{background:var(--warn-bg);color:#f2dfae}
+  .verdict.bad{background:var(--bad-bg);color:#ffc9c2}
+  .verdict .big{font-weight:700}
+  .forcebar{padding:9px 12px 12px;background:var(--editor)}
+  .forcebar .lbl{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--sub);margin-bottom:5px}
+  .forcebar .lbl span:last-child{font-family:"IBM Plex Mono",monospace;color:var(--ink);white-space:nowrap}
+  .forcebar .track{height:16px;border-radius:4px;background:var(--field);border:1px solid var(--line);overflow:hidden}
+  .forcebar .fill{height:100%;background:linear-gradient(#5583c4,var(--active));transition:width .25s ease}
+  .forcebar .fill.over{background:linear-gradient(#d95a4e,#b23a30)}
+
+  /* ===== properties editor ===== */
+  .props-flex{display:flex;align-items:stretch}
+  .props-tabs{
+    display:flex;flex-direction:column;gap:2px;padding:8px 5px;
+    background:var(--header);border-right:1px solid var(--line)}
+  .props-tabs button{
+    width:32px;height:32px;border:0;border-radius:5px;background:transparent;cursor:pointer;
+    display:grid;place-items:center}
+  .props-tabs button svg{width:17px;height:17px;fill:var(--sub)}
+  .props-tabs button:hover svg{fill:var(--ink)}
+  .props-tabs button[aria-current="true"]{background:var(--editor2)}
+  .props-tabs button[aria-current="true"] svg{fill:var(--accent)}
+  .props-main{flex:1;min-width:0;padding:10px 12px 14px}
+
+  .bl-panel{margin-bottom:8px}
+  .bl-panel-head{
+    width:100%;display:flex;align-items:center;gap:6px;text-align:left;cursor:pointer;
+    background:var(--editor2);border:1px solid var(--line);border-radius:5px;
+    padding:6px 10px;font-weight:700;font-size:12.5px;min-height:32px}
+  .bl-panel-head .tri{color:var(--sub);font-size:10px;transition:transform .15s}
+  .bl-panel-head[aria-expanded="false"] .tri{transform:rotate(-90deg)}
+  .bl-panel-body{padding:10px 2px 2px}
+  .bl-panel-body[hidden]{display:none}
+
+  .presets{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+  .preset{
+    border:1px solid var(--line);background:linear-gradient(var(--btn-hi),var(--btn));
+    border-radius:5px;padding:7px 10px;text-align:left;cursor:pointer;min-height:44px}
+  .preset:hover{background:linear-gradient(#565656,#484848)}
+  .preset .name{font-weight:700;font-size:12.5px;display:block}
+  .preset .spec{font-size:11px;color:var(--sub);font-family:"IBM Plex Mono",monospace;display:block;margin-top:1px}
+  .preset[aria-pressed="true"]{background:linear-gradient(#5583c4,var(--active));color:#fff}
+  .preset[aria-pressed="true"] .spec{color:#d6e4f5}
+  .preset.wide{grid-column:1/-1}
+  .note{font-size:11.5px;color:var(--faint);line-height:1.6;margin:8px 2px 0}
+  .note.warn-note{color:var(--warn)}
+
+  .field{margin-bottom:11px}
+  .field .row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:4px}
+  .field label{font-weight:500;font-size:12.5px;color:var(--sub)}
+  .field .hint{font-size:11px;color:var(--faint);display:block}
+  .numbox{display:flex;align-items:center;gap:5px;font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--faint)}
+  .numbox input{
+    width:88px;font:inherit;font-size:13px;font-weight:700;color:var(--ink);
+    background:var(--field);border:1px solid var(--line);border-radius:4px;
+    padding:5px 7px;text-align:right;box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
+  .numbox input:focus{border-color:var(--active);outline:none}
+  input[type="range"]{
+    -webkit-appearance:none;appearance:none;width:100%;height:18px;margin:0;cursor:pointer;
+    background:var(--field);border:1px solid var(--line);border-radius:4px}
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:10px;height:16px;border-radius:3px;
+    background:linear-gradient(#6a6a6a,#555);border:1px solid var(--line)}
+  input[type="range"]::-moz-range-thumb{
+    width:10px;height:16px;border-radius:3px;background:#5f5f5f;border:1px solid var(--line)}
+  input[type="range"]::-moz-range-track{background:transparent}
+
+  /* ===== results / formulas ===== */
+  .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:4px}
+  @media (min-width:760px){.cards{grid-template-columns:repeat(4,1fr)}}
+  .card{background:var(--editor2);border:1px solid var(--line);border-radius:5px;padding:10px 12px}
+  .card .cap{font-size:11.5px;color:var(--sub);margin-bottom:3px}
+  .card .val{font-size:25px;font-weight:700;line-height:1.15;font-family:"IBM Plex Mono",monospace}
+  .card .val small{font-size:13px;color:var(--sub)}
+  .card.hero .val{color:var(--accent)}
+  .card .sub{font-size:11.5px;color:var(--faint);margin-top:4px;line-height:1.55}
+  .detail{margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:0 22px;font-size:12.5px}
+  @media (max-width:560px){.detail{grid-template-columns:1fr}}
+  .detail div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line2);padding:5px 0}
+  .detail span{color:var(--sub)}
+  .detail b{font-family:"IBM Plex Mono",monospace;text-align:right;font-weight:700}
+
+  .flow{display:grid;gap:4px}
+  .flow .stepbox{background:#1e1e1e;border:1px solid var(--line);border-radius:5px;
+    padding:9px 12px;font-size:12.5px;line-height:1.75;color:#d8d8d8}
+  .flow .stepbox b.t{display:block;font-size:12px;color:var(--accent);margin-bottom:1px}
+  .flow .mono{font-family:"IBM Plex Mono",monospace;font-weight:700;color:#9ecbff}
+  .arrow{display:none}
+  .caveats{margin:12px 0 0;padding-left:1.2em;font-size:12px;color:var(--faint);line-height:1.75}
+  .caveats a{color:#8ab4e0}
+
+  /* ===== status bar ===== */
+  .statusbar{
+    position:fixed;left:0;right:0;bottom:0;z-index:30;
+    display:flex;align-items:center;gap:16px;padding:0 12px;
+    height:calc(26px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    padding-bottom:max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    background:var(--header);border-top:1px solid var(--line);
+    font-size:11.5px;color:var(--sub);white-space:nowrap;overflow:hidden}
+  .statusbar b{color:var(--ink);font-family:"IBM Plex Mono",monospace;font-weight:700}
+  .statusbar .spacer{flex:1}
+  @media (max-width:560px){.statusbar .hide-s{display:none}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand"><span class="dot" aria-hidden="true"></span><span>モーター計算</span></div>
+  <nav class="workspaces" aria-label="ワークスペース">
+    <button data-goto="scenePanel" aria-current="true">レイアウト</button>
+    <button data-goto="results" aria-current="false">計算結果</button>
+    <button data-goto="formulas" aria-current="false">計算式</button>
+  </nav>
+  <div class="ctx">70167 ＋ 50mmオムニ ×3</div>
+</header>
+
+<div class="workspace">
+
+  <!-- ===== 2D view ===== -->
+  <section class="editor" id="scenePanel" aria-label="2Dシミュレーション">
+    <div class="editor-head">
+      <span class="etype">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3V5zm2 2v10h14V7H5z"/></svg>
+        2Dビュー
+      </span>
+      <div class="seg" role="group" aria-label="シーン切り替え">
+        <button id="tabCarry" aria-pressed="true">運ぶ</button>
+        <button id="tabLift" aria-pressed="false">持ち上げる</button>
+      </div>
+      <span class="spacer"></span>
+      <div class="seg small" role="group" aria-label="見た目の倍速">
+        <button data-speed="1" aria-pressed="true">1×</button>
+        <button data-speed="2" aria-pressed="false">2×</button>
+        <button data-speed="4" aria-pressed="false">4×</button>
+      </div>
+    </div>
+
+    <div class="viewport">
+      <canvas id="scene" role="img" aria-label="ロボットが荷物を乗せて走る2Dアニメーション"></canvas>
+      <div class="n-panel" aria-hidden="true">
+        <div class="n-title">アイテム</div>
+        <div id="sceneStats"></div>
+      </div>
+    </div>
+
+    <div class="timeline">
+      <button class="icon-btn" id="resetBtn" aria-label="距離と高さをリセット">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+      </button>
+      <button class="icon-btn" id="playBtn" aria-label="一時停止">
+        <svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+      </button>
+      <div class="track" aria-hidden="true"><div class="playhead" id="playhead"></div></div>
+    </div>
+
+    <p class="verdict good" id="verdict"></p>
+    <div class="forcebar">
+      <div class="lbl"><span id="forceLbl">必要な力</span><span id="forceVal"></span></div>
+      <div class="track"><div class="fill" id="forceFill" style="width:0%"></div></div>
+    </div>
+  </section>
+
+  <!-- ===== properties ===== -->
+  <section class="editor" id="props" aria-label="入力">
+    <div class="editor-head">
+      <span class="etype">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10v3H4zM16 6h4v3h-4zM4 11h4v3H4zM10 11h10v3H10zM4 16h13v3H4zM19 16h1v3h-1z"/></svg>
+        プロパティ
+      </span>
+    </div>
+    <div class="props-flex">
+      <div class="props-tabs" role="group" aria-label="プロパティの分類">
+        <button data-goto-panel="panelPreset" aria-current="true" aria-label="プリセットへ">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5zm0 2.3L18.7 8 12 11.7 5.3 8 12 4.3zM5 9.7l6 3.3v6.7l-6-3.3V9.7zm14 0v6.7l-6 3.3V13l6-3.3z"/></svg>
+        </button>
+        <button data-goto-panel="panelMotor" aria-current="false" aria-label="モーターの値へ">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-3a6 6 0 1 1-6-6V3zm1 4v6l5 3-1.5 2.5L11 15V7h2z"/></svg>
+        </button>
+        <button data-goto-panel="panelRobot" aria-current="false" aria-label="ロボットと荷物へ">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8zm-9 11.3-7-3.9v-5l7 3.9v5zm2 0v-5l7-3.9v5l-7 3.9zM12 12.3 5.2 8.5 12 4.7l6.8 3.8L12 12.3z"/></svg>
+        </button>
+      </div>
+
+      <div class="props-main">
+        <div class="bl-panel" id="panelPreset">
+          <button class="bl-panel-head" aria-expanded="true"><span class="tri">▾</span>プリセット</button>
+          <div class="bl-panel-body">
+            <div class="presets" id="presets"></div>
+          </div>
+        </div>
+
+        <div class="bl-panel" id="panelMotor">
+          <button class="bl-panel-head" aria-expanded="true"><span class="tri">▾</span>モーターの値</button>
+          <div class="bl-panel-body">
+            <div class="field">
+              <div class="seg mode-seg" role="group" aria-label="入力モード">
+                <button id="modeOut" aria-pressed="true">ギヤボックスの出力</button>
+                <button id="modeMotor" aria-pressed="false">モーター単体＋ギヤ比</button>
+              </div>
+            </div>
+            <div class="field">
+              <div class="row">
+                <label for="rpmNum" id="rpmLabel">出力の回転数</label>
+                <span class="numbox"><input id="rpmNum" type="number" min="0.1" step="any" inputmode="decimal"> rpm</span>
+              </div>
+              <input id="rpmRange" type="range" min="0" max="1000" value="500" aria-label="回転数スライダー">
+            </div>
+            <div class="field">
+              <div class="row">
+                <label for="torqueNum" id="torqueLabel">出力のトルク</label>
+                <span class="numbox"><input id="torqueNum" type="number" min="0.01" step="any" inputmode="decimal"> gf·cm</span>
+              </div>
+              <input id="torqueRange" type="range" min="0" max="1000" value="500" aria-label="トルク スライダー">
+            </div>
+            <div id="gearFields" hidden>
+              <div class="field">
+                <div class="row">
+                  <label for="gearNum">ギヤ比</label>
+                  <span class="numbox"><input id="gearNum" type="number" min="1" step="any" inputmode="decimal"> : 1</span>
+                </div>
+                <input id="gearRange" type="range" min="0" max="1000" value="500" aria-label="ギヤ比スライダー">
+              </div>
+              <div class="field">
+                <div class="row">
+                  <label for="effNum">ギヤの効率</label>
+                  <span class="numbox"><input id="effNum" type="number" min="10" max="100" step="1" inputmode="numeric"> %</span>
+                </div>
+                <input id="effRange" type="range" min="10" max="100" value="70" aria-label="ギヤ効率スライダー">
+              </div>
+              <p class="note">トルクは停動トルクではなく、回しながら出せる値（最大効率時など）を入れてください。FA-130は停動36ではなく7.6gf·cmです。ギヤ効率70%の仮定では、70167のカタログ値より低めの見積もりになります。</p>
+            </div>
+            <div class="field">
+              <div class="row">
+                <label for="voltNum">電圧<span class="hint" id="voltHint"></span></label>
+                <span class="numbox"><input id="voltNum" type="number" min="0.5" max="12" step="0.1" inputmode="decimal"> V</span>
+              </div>
+              <input id="voltRange" type="range" min="15" max="60" value="30" aria-label="電圧スライダー">
+              <p class="note warn-note" id="voltWarn" hidden></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bl-panel" id="panelRobot">
+          <button class="bl-panel-head" aria-expanded="true"><span class="tri">▾</span>ロボットと荷物</button>
+          <div class="bl-panel-body">
+            <div class="field">
+              <div class="row">
+                <label>モーターの数</label>
+                <div class="seg count-seg" role="group" aria-label="モーターの数" id="motorCount">
+                  <button data-n="1" aria-pressed="false">1</button>
+                  <button data-n="2" aria-pressed="false">2</button>
+                  <button data-n="3" aria-pressed="true">3</button>
+                  <button data-n="4" aria-pressed="false">4</button>
+                </div>
+              </div>
+              <p class="note" id="omniNote" hidden>3個は120°配置の3輪オムニとして、合力は1個分の1.5倍で計算します（単純な3倍ではありません）。</p>
+            </div>
+            <div class="field">
+              <div class="row">
+                <label for="wheelNum">タイヤの直径</label>
+                <span class="numbox"><input id="wheelNum" type="number" min="10" max="300" step="1" inputmode="numeric"> mm</span>
+              </div>
+              <input id="wheelRange" type="range" min="20" max="120" value="50" aria-label="タイヤ直径スライダー">
+            </div>
+            <div class="field">
+              <div class="row">
+                <label for="bodyNum">本体の重さ</label>
+                <span class="numbox"><input id="bodyNum" type="number" min="0" step="10" inputmode="numeric"> g</span>
+              </div>
+              <input id="bodyRange" type="range" min="100" max="3000" step="10" value="600" aria-label="本体の重さスライダー">
+            </div>
+            <div class="field">
+              <div class="row">
+                <label for="loadNum">荷物の重さ</label>
+                <span class="numbox"><input id="loadNum" type="number" min="0" step="10" inputmode="numeric"> g</span>
+              </div>
+              <input id="loadRange" type="range" min="0" max="5000" step="10" value="300" aria-label="荷物の重さスライダー">
+            </div>
+            <div class="field">
+              <div class="row">
+                <label for="slopeNum">坂の角度</label>
+                <span class="numbox"><input id="slopeNum" type="number" min="0" max="45" step="1" inputmode="numeric"> °</span>
+              </div>
+              <input id="slopeRange" type="range" min="0" max="30" value="0" aria-label="坂の角度スライダー">
+            </div>
+            <div class="field">
+              <div class="row">
+                <label>床の転がりにくさ</label>
+                <div class="seg" role="group" aria-label="床の種類" id="floorSeg">
+                  <button data-mu="0.02" aria-pressed="false">つるつる</button>
+                  <button data-mu="0.05" aria-pressed="true">ふつう</button>
+                  <button data-mu="0.12" aria-pressed="false">じゅうたん</button>
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <div class="row">
+                <label for="drumNum">巻き軸の半径</label>
+                <span class="numbox"><input id="drumNum" type="number" min="1" max="100" step="1" inputmode="numeric"> mm</span>
+              </div>
+              <input id="drumRange" type="range" min="3" max="30" value="10" aria-label="巻き軸半径スライダー">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== results ===== -->
+  <section class="editor" id="results" aria-label="計算結果">
+    <div class="editor-head">
+      <span class="etype">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10h3v10H4zm6.5 0V4h3v16h-3zM17 20v-7h3v7h-3z"/></svg>
+        計算結果
+      </span>
+    </div>
+    <div class="editor-body">
+      <div class="cards">
+        <div class="card hero">
+          <div class="cap">最高速度</div>
+          <div class="val" id="resSpeed">–</div>
+          <div class="sub" id="resSpeedSub"></div>
+        </div>
+        <div class="card hero">
+          <div class="cap">持ち上げ（1個）</div>
+          <div class="val" id="resLift">–</div>
+          <div class="sub" id="resLiftSub"></div>
+        </div>
+        <div class="card">
+          <div class="cap">タイヤの力（合計）</div>
+          <div class="val" id="resForce">–</div>
+          <div class="sub" id="resForceSub"></div>
+        </div>
+        <div class="card">
+          <div class="cap">運べる荷物</div>
+          <div class="val" id="resCarry">–</div>
+          <div class="sub" id="resCarrySub"></div>
+        </div>
+      </div>
+      <div class="detail" id="detail"></div>
+    </div>
+  </section>
+
+  <!-- ===== formulas ===== -->
+  <section class="editor" id="formulas" aria-label="計算のしかた">
+    <div class="editor-head">
+      <span class="etype">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l4 4v14H5V3zm10 1.5V8h3.5L15 4.5zM8 11h8v2H8v-2zm0 4h8v2H8v-2z"/></svg>
+        計算式
+      </span>
+    </div>
+    <div class="editor-body">
+      <div class="flow" id="flow"></div>
+      <ul class="caveats">
+        <li>最高速度（無負荷）と最大トルクは同時に出ません。荷物が重いほど遅くなります。</li>
+        <li>トルクは「回しながら出せる値」基準です。FA-130は最大効率時の7.6gf·cmで、停動トルク36gf·cm（回転数0の値）は使っていません。</li>
+        <li>モーター3個は120°配置の3輪オムニとして計算します。まっすぐ進む合力は進む向きで1個分の1.5〜1.73倍になるため、小さい方の1.5倍を使っています。プラギヤ・軸の強度が先に限界になる場合があります。</li>
+        <li>グリップは摩擦係数μ=0.7と仮定しています。坂が急だと、モーターの力が足りていても滑って登れません。実際の上限は床とタイヤで変わります。</li>
+        <li>出典：70167＝<a href="https://www.monotaro.com/g/01122703/" target="_blank" rel="noopener">モノタロウ掲載スペック</a>、FA-130＝<a href="https://www.mabuchi-motor.co.jp/motorize/branch/motor/pdf/fa_130ra.pdf" target="_blank" rel="noopener">マブチ FA-130RA データシート</a>（3V）</li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<footer class="statusbar" id="statusbar"></footer>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+
+  /* ---------- presets ---------- */
+  var PRESETS = [
+    { id:"a", name:"70167 Aタイプ", spec:"12.7:1", mode:"out", rpm:1039, torque:94,   gear:12.7,  baseV:3 },
+    { id:"b", name:"70167 Bタイプ", spec:"38.2:1",          mode:"out", rpm:345,  torque:278,  gear:38.2,  baseV:3 },
+    { id:"c", name:"70167 Cタイプ", spec:"114.7:1", mode:"out", rpm:115, torque:809, gear:114.7, baseV:3 },
+    { id:"d", name:"70167 Dタイプ", spec:"344.2:1", mode:"out", rpm:38,  torque:2276, gear:344.2, baseV:3 },
+    { id:"fa", name:"FA-130 モーター単体", spec:"ギヤなし・最大効率時トルク", mode:"motor", rpm:12300, torque:7.6, gear:114.7, baseV:3, wide:true }
+  ];
+
+  var state = {
+    presetId:"c", mode:"out",
+    rpm:115, torque:809, gear:114.7, eff:70,
+    baseV:3, volt:3,
+    motors:3, wheel:50, body:600, load:300, slope:0, mu:0.05, drum:10,
+    scene:"carry", playing:true, speedMul:1
+  };
+  var calc = null;
+
+  /* ---------- formatting ---------- */
+  function fmt(n, d){
+    if (!isFinite(n)) return "∞";
+    return n.toLocaleString("ja-JP",{minimumFractionDigits:d||0, maximumFractionDigits:d||0});
+  }
+  function fmtMass(g){
+    if (!isFinite(g)) return "∞";
+    if (Math.abs(g) >= 1000) return fmt(g/1000, g>=10000?1:2) + " kg";
+    return fmt(Math.round(g)) + " g";
+  }
+  function fmtMassHtml(g){
+    if (!isFinite(g)) return "∞";
+    if (Math.abs(g) >= 1000) return fmt(g/1000, g>=10000?1:2) + "<small> kg</small>";
+    return fmt(Math.round(g)) + "<small> g</small>";
+  }
+
+  /* ---------- sliders (Blender-style filled fields) ---------- */
+  function paintRange(rangeEl){
+    var min = +rangeEl.min, max = +rangeEl.max, v = +rangeEl.value;
+    var pct = max > min ? ((v - min) / (max - min)) * 100 : 0;
+    rangeEl.style.background =
+      "linear-gradient(90deg, #4772b3 " + pct + "%, #1f1f1f " + pct + "%)";
+  }
+  function logSlider(rangeEl, min, max, get, set){
+    function toPos(v){ return Math.round(1000 * (Math.log(v/min) / Math.log(max/min))); }
+    function toVal(p){ return min * Math.pow(max/min, p/1000); }
+    rangeEl.addEventListener("input", function(){ paintRange(rangeEl); set(toVal(+rangeEl.value)); });
+    return { sync:function(){ rangeEl.value = toPos(Math.min(max, Math.max(min, get()))); paintRange(rangeEl); } };
+  }
+  function linSlider(rangeEl, get, set, scale){
+    scale = scale || 1;
+    rangeEl.addEventListener("input", function(){ paintRange(rangeEl); set(+rangeEl.value / scale); });
+    return { sync:function(){ rangeEl.value = Math.round(get() * scale); paintRange(rangeEl); } };
+  }
+  function numInput(el, get, set){
+    el.addEventListener("input", function(){
+      var v = parseFloat(el.value);
+      if (isFinite(v)) set(v, true);
+    });
+    el.addEventListener("blur", function(){ el.value = trimNum(get()); });
+    return { sync:function(){ if (document.activeElement !== el) el.value = trimNum(get()); } };
+  }
+  function trimNum(v){ return Math.round(v*100)/100; }
+
+  var bindings = [];
+  function bind(rangeEl, numEl, min, max, isLog, get, set, scale){
+    var r = isLog ? logSlider(rangeEl, min, max, get, set) : linSlider(rangeEl, get, set, scale);
+    var n = numInput(numEl, get, set);
+    bindings.push({ sync:function(){ r.sync(); n.sync(); } });
+  }
+  function syncAll(){ bindings.forEach(function(b){ b.sync(); }); }
+
+  function markCustom(){
+    state.presetId = null;
+    renderPresets();
+  }
+
+  bind($("rpmRange"), $("rpmNum"), 1, 20000, true,
+    function(){return state.rpm;},
+    function(v){ state.rpm = Math.max(0.1, v); markCustom(); update(); });
+  bind($("torqueRange"), $("torqueNum"), 0.1, 6000, true,
+    function(){return state.torque;},
+    function(v){ state.torque = Math.max(0.01, v); markCustom(); update(); });
+  bind($("gearRange"), $("gearNum"), 1, 600, true,
+    function(){return state.gear;},
+    function(v){ state.gear = Math.max(1, v); markCustom(); update(); });
+  bind($("effRange"), $("effNum"), 10, 100, false,
+    function(){return state.eff;},
+    function(v){ state.eff = Math.min(100, Math.max(5, v)); update(); });
+  bind($("voltRange"), $("voltNum"), 1.5, 6, false,
+    function(){return state.volt;},
+    function(v){ state.volt = Math.min(12, Math.max(0.5, v)); update(); }, 10);
+  bind($("wheelRange"), $("wheelNum"), 20, 120, false,
+    function(){return state.wheel;},
+    function(v){ state.wheel = Math.min(300, Math.max(5, v)); update(); });
+  bind($("bodyRange"), $("bodyNum"), 100, 3000, false,
+    function(){return state.body;},
+    function(v){ state.body = Math.max(0, v); update(); });
+  bind($("loadRange"), $("loadNum"), 0, 5000, false,
+    function(){return state.load;},
+    function(v){ state.load = Math.max(0, v); update(); });
+  bind($("slopeRange"), $("slopeNum"), 0, 30, false,
+    function(){return state.slope;},
+    function(v){ state.slope = Math.min(45, Math.max(0, v)); update(); });
+  bind($("drumRange"), $("drumNum"), 3, 30, false,
+    function(){return state.drum;},
+    function(v){ state.drum = Math.min(100, Math.max(1, v)); update(); });
+
+  /* ---------- presets UI ---------- */
+  function renderPresets(){
+    var box = $("presets");
+    box.innerHTML = "";
+    PRESETS.forEach(function(p){
+      var b = document.createElement("button");
+      b.className = "preset" + (p.wide ? " wide" : "");
+      b.setAttribute("aria-pressed", state.presetId === p.id ? "true" : "false");
+      b.innerHTML = '<span class="name"></span><span class="spec"></span>';
+      b.querySelector(".name").textContent = p.name;
+      b.querySelector(".spec").textContent = p.spec + " ・ " + fmt(p.rpm) + "rpm / " + trimNum(p.torque) + "gf·cm";
+      b.addEventListener("click", function(){
+        state.presetId = p.id;
+        state.mode = p.mode;
+        state.rpm = p.rpm; state.torque = p.torque; state.gear = p.gear;
+        state.baseV = p.baseV; state.volt = p.baseV;
+        renderPresets(); update();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  /* ---------- mode / segmented ---------- */
+  function setMode(m){
+    if (m === state.mode) return;
+    /* Convert the values so the gearbox output stays the same:
+       motor-side rpm/torque <-> output-side rpm/torque via gear ratio + efficiency. */
+    if (m === "out"){
+      state.rpm = state.rpm / state.gear;
+      state.torque = state.torque * state.gear * (state.eff / 100);
+    } else {
+      state.rpm = state.rpm * state.gear;
+      state.torque = state.torque / (state.gear * (state.eff / 100));
+    }
+    state.mode = m;
+    markCustom();
+    update();
+  }
+  $("modeOut").addEventListener("click", function(){ setMode("out"); });
+  $("modeMotor").addEventListener("click", function(){ setMode("motor"); });
+
+  function segWire(el, attr, fn){
+    el.querySelectorAll("button").forEach(function(b){
+      b.addEventListener("click", function(){
+        el.querySelectorAll("button").forEach(function(x){ x.setAttribute("aria-pressed","false"); });
+        b.setAttribute("aria-pressed","true");
+        fn(b.getAttribute(attr));
+      });
+    });
+  }
+  segWire($("motorCount"), "data-n", function(v){ state.motors = +v; update(); });
+  segWire($("floorSeg"), "data-mu", function(v){ state.mu = +v; update(); });
+
+  /* ---------- Blender chrome: workspace tabs, panels, props tabs ---------- */
+  document.querySelectorAll(".workspaces button").forEach(function(b){
+    b.addEventListener("click", function(){
+      document.querySelectorAll(".workspaces button").forEach(function(x){ x.setAttribute("aria-current","false"); });
+      b.setAttribute("aria-current","true");
+      var el = $(b.getAttribute("data-goto"));
+      if (el) el.scrollIntoView({ behavior:"smooth", block:"start" });
+    });
+  });
+  document.querySelectorAll(".bl-panel-head").forEach(function(head){
+    head.addEventListener("click", function(){
+      var open = head.getAttribute("aria-expanded") === "true";
+      head.setAttribute("aria-expanded", open ? "false" : "true");
+      head.nextElementSibling.hidden = open;
+    });
+  });
+  document.querySelectorAll(".props-tabs button").forEach(function(b){
+    b.addEventListener("click", function(){
+      document.querySelectorAll(".props-tabs button").forEach(function(x){ x.setAttribute("aria-current","false"); });
+      b.setAttribute("aria-current","true");
+      var panel = $(b.getAttribute("data-goto-panel"));
+      if (!panel) return;
+      var head = panel.querySelector(".bl-panel-head");
+      head.setAttribute("aria-expanded","true");
+      head.nextElementSibling.hidden = false;
+      panel.scrollIntoView({ behavior:"smooth", block:"nearest" });
+    });
+  });
+
+  /* ---------- core calculation ---------- */
+  function compute(){
+    var vf = state.volt / state.baseV;
+    var outRpm, outTorque;
+    if (state.mode === "motor"){
+      outRpm = state.rpm / state.gear;
+      outTorque = state.torque * state.gear * (state.eff/100);
+    } else {
+      outRpm = state.rpm;
+      outTorque = state.torque;
+    }
+    outRpm *= vf; outTorque *= vf;
+
+    var wheelRcm = state.wheel / 20;
+    var speed = outRpm * Math.PI * (state.wheel/1000) / 60;
+    var forcePer = outTorque / wheelRcm;
+    /* 3 motors = 3 omni wheels at 120°. For straight travel without
+       rotation the resultant is 1.5x one wheel (1.5-1.73x by direction),
+       not a plain 3x. Other counts drive in the same direction. */
+    var driveFactor = state.motors === 3 ? 1.5 : state.motors;
+    var forceTotal = forcePer * driveFactor;
+    var liftPer = outTorque / (state.drum/10);
+    var liftSpeed = outRpm * 2*Math.PI*(state.drum/1000) / 60;
+
+    var th = state.slope * Math.PI/180;
+    var denom = Math.sin(th) + state.mu * Math.cos(th);
+    var totalMass = state.body + state.load;
+    var reqForce = totalMass * denom;
+    var ratio = forceTotal > 0 ? reqForce / forceTotal : Infinity;
+    var carryTotal = denom > 0 ? forceTotal / denom : Infinity;
+    var carryLoad = carryTotal - state.body;
+
+    /* Grip: tractive force / normal force = tan(slope) + rolling mu.
+       Past the friction limit the wheels slip however strong the motor is,
+       and lightening the load does not help (mass cancels out). */
+    var gripMu = 0.7;
+    var gripNeed = Math.tan(th) + state.mu;
+    var gripRatio = gripNeed / gripMu;
+    var slipping = totalMass > 0 && gripRatio > 1;
+
+    var gripDeg = Math.atan(Math.max(0, gripMu - state.mu)) * 180/Math.PI;
+    var maxSlope = gripDeg, gripLimited = true;
+    if (totalMass > 0){
+      var k = forceTotal / totalMass;
+      var amp = Math.sqrt(1 + state.mu*state.mu);
+      var phase = Math.atan(state.mu);
+      if (k < amp){
+        var deg = (Math.asin(Math.min(1, k/amp)) - phase) * 180/Math.PI;
+        if (deg < gripDeg){ maxSlope = Math.max(0, deg); gripLimited = false; }
+      }
+    }
+
+    var speedFactor = (ratio >= 1 || slipping) ? 0 : Math.max(0.12, 1 - 0.75*ratio);
+    var liftRatio = liftPer > 0 ? state.load / liftPer : Infinity;
+    var liftFactor = liftRatio >= 1 ? 0 : Math.max(0.15, 1 - 0.7*liftRatio);
+
+    return {
+      vf:vf, outRpm:outRpm, outTorque:outTorque, speed:speed,
+      forcePer:forcePer, forceTotal:forceTotal, liftPer:liftPer,
+      liftSpeed:liftSpeed, reqForce:reqForce, ratio:ratio,
+      carryLoad:carryLoad, maxSlope:maxSlope, gripLimited:gripLimited,
+      speedFactor:speedFactor, liftRatio:liftRatio, liftFactor:liftFactor,
+      denom:denom, driveFactor:driveFactor,
+      gripMu:gripMu, gripNeed:gripNeed, gripRatio:gripRatio, slipping:slipping
+    };
+  }
+
+  /* ---------- render results ---------- */
+  function update(){
+    calc = compute();
+    syncAll();
+
+    $("modeOut").setAttribute("aria-pressed", state.mode==="out" ? "true":"false");
+    $("modeMotor").setAttribute("aria-pressed", state.mode==="motor" ? "true":"false");
+    $("gearFields").hidden = state.mode !== "motor";
+    $("omniNote").hidden = state.motors !== 3;
+    $("rpmLabel").textContent = state.mode === "motor" ? "モーターの回転数" : "出力の回転数";
+    $("torqueLabel").textContent = state.mode === "motor" ? "モーターのトルク" : "出力のトルク";
+    $("voltHint").textContent = "基準 " + trimNum(state.baseV) + "V ×" + fmt(calc.vf,2);
+    var vw = $("voltWarn");
+    if (state.volt > state.baseV * 1.2){
+      vw.hidden = false;
+      vw.textContent = "基準より高い電圧です。発熱に注意。";
+    } else vw.hidden = true;
+
+    $("resSpeed").innerHTML = fmt(calc.speed,2) + "<small> m/s</small>";
+    $("resSpeedSub").textContent = "時速 " + fmt(calc.speed*3.6,2) + " km/h";
+    $("resLift").innerHTML = fmtMassHtml(calc.liftPer);
+    $("resLiftSub").textContent = "巻き軸 r=" + trimNum(state.drum) + "mm ・ 秒速 " + fmt(calc.liftSpeed*100,1) + " cm";
+    $("resForce").innerHTML = fmt(calc.forceTotal/1000,2) + "<small> kgf</small>";
+    $("resForceSub").textContent = fmt(Math.round(calc.forceTotal)) + " gf（" + fmt(calc.forceTotal*0.00980665,2) + " N）・ 1個 " + fmt(Math.round(calc.forcePer)) + " gf" +
+      (state.motors === 3 ? " ×1.5（3輪オムニ合力）" : "");
+    if (calc.slipping){
+      $("resCarry").innerHTML = "0<small> g</small>";
+      $("resCarrySub").textContent = "この坂はグリップ不足で滑ります（荷物を減らしても変わりません）";
+    } else if (calc.carryLoad < 0){
+      $("resCarry").innerHTML = "0<small> g</small>";
+      $("resCarrySub").textContent = "本体をあと " + fmtMass(-calc.carryLoad) + " 軽くする必要あり";
+    } else {
+      $("resCarry").innerHTML = fmtMassHtml(calc.carryLoad);
+      $("resCarrySub").textContent = "本体と合わせて合計 " + fmtMass(calc.carryLoad + state.body) + " まで";
+    }
+
+    var rows = [
+      ["出力回転数", fmt(Math.round(calc.outRpm)) + " rpm"],
+      ["出力トルク", fmt(Math.round(calc.outTorque)) + " gf·cm（" + fmt(calc.outTorque*0.0000980665,3) + " N·m）"],
+      ["実速度（目安）", calc.slipping ? "滑る" : calc.ratio>=1 ? "動かない" : fmt(calc.speed*calc.speedFactor,2) + " m/s"],
+      ["登れる坂の上限", "約 " + fmt(calc.maxSlope,0) + "°" + (calc.gripLimited ? "（グリップ上限）" : "")],
+      ["必要 / 最大", fmt(Math.round(calc.reqForce)) + " gf / " + fmt(Math.round(calc.forceTotal)) + " gf"],
+      ["グリップ", "必要μ " + fmt(calc.gripNeed,2) + " / 上限 " + fmt(calc.gripMu,2) + (calc.slipping ? "（滑る）" : "")],
+      ["力の余裕", calc.slipping ? "グリップ不足" : calc.ratio>=1 ? "足りない" : "約 " + fmt(1/calc.ratio,1) + " 倍"]
+    ];
+    $("detail").innerHTML = rows.map(function(r){
+      return "<div><span>"+r[0]+"</span><b>"+r[1]+"</b></div>";
+    }).join("");
+
+    var v = $("verdict"), fill = $("forceFill");
+    if (state.scene === "carry"){
+      $("forceLbl").textContent = "必要な力";
+      $("forceVal").textContent = fmt(Math.round(calc.reqForce)) + " gf / " + fmt(Math.round(calc.forceTotal)) + " gf";
+      fill.style.width = Math.min(100, calc.ratio*100) + "%";
+      fill.className = "fill" + ((calc.ratio>=1 || calc.slipping) ? " over" : "");
+      if (calc.slipping){
+        v.className = "verdict bad";
+        v.innerHTML = '<span class="big">滑って登れません</span>（グリップ不足・必要μ ' + fmt(calc.gripNeed,2) + " &gt; 上限 " + fmt(calc.gripMu,2) + "）";
+      } else if (calc.ratio >= 1){
+        v.className = "verdict bad";
+        v.innerHTML = '<span class="big">動きません</span>（' + fmt(Math.round(calc.reqForce-calc.forceTotal)) + " gf 不足）";
+      } else if (calc.ratio >= 0.65 || calc.gripRatio >= 0.85){
+        v.className = "verdict warn";
+        v.innerHTML = calc.ratio >= 0.65
+          ? '<span class="big">ぎりぎり動きます</span>（力の ' + fmt(calc.ratio*100,0) + "%）"
+          : '<span class="big">ぎりぎり動きます</span>（グリップ上限の ' + fmt(calc.gripRatio*100,0) + "%）";
+      } else {
+        v.className = "verdict good";
+        v.innerHTML = '<span class="big">運べます</span>（力の ' + fmt(calc.ratio*100,0) + "% ・ あと " + fmtMass(Math.max(0, calc.carryLoad - state.load)) + " 追加可）";
+      }
+    } else {
+      $("forceLbl").textContent = "荷物の重さ";
+      $("forceVal").textContent = fmtMass(state.load) + " / " + fmtMass(calc.liftPer);
+      fill.style.width = Math.min(100, calc.liftRatio*100) + "%";
+      fill.className = "fill" + (calc.liftRatio>=1 ? " over" : "");
+      if (calc.liftRatio >= 1){
+        v.className = "verdict bad";
+        v.innerHTML = '<span class="big">持ち上がりません</span>（上限 ' + fmtMass(calc.liftPer) + "）";
+      } else if (calc.liftRatio >= 0.65){
+        v.className = "verdict warn";
+        v.innerHTML = '<span class="big">ぎりぎり上がります</span>（上限の ' + fmt(calc.liftRatio*100,0) + "%）";
+      } else {
+        v.className = "verdict good";
+        v.innerHTML = '<span class="big">上がります</span>（上限の ' + fmt(calc.liftRatio*100,0) + "% ・ 秒速 " + fmt(calc.liftSpeed*calc.liftFactor*100,1) + " cm）";
+      }
+    }
+
+    var gearStep = state.mode === "motor"
+      ? '<div class="stepbox"><b class="t">① ギヤ</b>回転数 <span class="mono">' + fmt(state.rpm) + ' ÷ ' + trimNum(state.gear) + ' = ' + fmt(Math.round(state.rpm/state.gear)) + ' rpm</span> ・ トルク <span class="mono">' + trimNum(state.torque) + ' × ' + trimNum(state.gear) + ' × ' + trimNum(state.eff) + '% = ' + fmt(Math.round(state.torque*state.gear*state.eff/100)) + ' gf·cm</span></div>'
+      : "";
+    $("flow").innerHTML = gearStep +
+      '<div class="stepbox"><b class="t">' + (state.mode==="motor" ? "②" : "①") + ' 速さ</b><span class="mono">π × ' + trimNum(state.wheel) + 'mm = ' + fmt(Math.PI*state.wheel/10,1) + 'cm/回</span> × <span class="mono">' + fmt(Math.round(calc.outRpm)) + ' rpm</span> → <span class="mono">' + fmt(calc.speed,2) + ' m/s</span></div>' +
+      '<div class="stepbox"><b class="t">' + (state.mode==="motor" ? "③" : "②") + ' タイヤの力</b><span class="mono">' + fmt(Math.round(calc.outTorque)) + ' ÷ ' + fmt(state.wheel/20,1) + 'cm = ' + fmt(Math.round(calc.forcePer)) + ' gf/個</span> × ' + trimNum(calc.driveFactor) + (state.motors===3 ? '（3輪オムニの合力）' : '') + ' = <span class="mono">' + fmt(Math.round(calc.forceTotal)) + ' gf</span></div>' +
+      '<div class="stepbox"><b class="t">' + (state.mode==="motor" ? "④" : "③") + ' 運べる重さ</b>' + trimNum(state.slope) + '°＋転がり抵抗で必要力は重さの <span class="mono">' + fmt(calc.denom*100,1) + '%</span>。' +
+      (calc.slipping
+        ? 'ただしグリップに必要な摩擦係数は <span class="mono">tan' + trimNum(state.slope) + '°＋' + fmt(state.mu,2) + ' = ' + fmt(calc.gripNeed,2) + '</span> で上限 <span class="mono">' + fmt(calc.gripMu,2) + '</span> を超えるため、滑って登れません。</div>'
+        : '合計 <span class="mono">' + fmt(Math.round(calc.forceTotal)) + ' ÷ ' + fmt(calc.denom,3) + ' = ' + fmtMass(calc.carryLoad + state.body) + '</span>、荷物は <span class="mono">' + fmtMass(Math.max(0,calc.carryLoad)) + '</span>（グリップ必要μ <span class="mono">' + fmt(calc.gripNeed,2) + ' / ' + fmt(calc.gripMu,2) + '</span>）</div>') +
+      '<div class="stepbox"><b class="t">' + (state.mode==="motor" ? "⑤" : "④") + ' 持ち上げ</b><span class="mono">' + fmt(Math.round(calc.outTorque)) + ' ÷ ' + fmt(state.drum/10,1) + 'cm = ' + fmtMass(calc.liftPer) + '</span></div>';
+
+    /* status bar */
+    var preset = null;
+    PRESETS.forEach(function(p){ if (p.id === state.presetId) preset = p; });
+    $("statusbar").innerHTML =
+      "<span>" + (preset ? preset.name : "カスタム") + "</span>" +
+      "<span class='hide-s'>出力 <b>" + fmt(Math.round(calc.outRpm)) + " rpm</b> / <b>" + fmt(Math.round(calc.outTorque)) + " gf·cm</b></span>" +
+      "<span>最高速度 <b>" + fmt(calc.speed,2) + " m/s</b></span>" +
+      "<span class='spacer'></span>" +
+      "<span class='hide-s'>モーター ×" + state.motors + " ・ タイヤ φ" + trimNum(state.wheel) + "mm ・ " + trimNum(state.volt) + "V</span>";
+  }
+
+  /* ---------- scene tabs / playback ---------- */
+  function setScene(s){
+    state.scene = s;
+    $("tabCarry").setAttribute("aria-pressed", s==="carry" ? "true":"false");
+    $("tabLift").setAttribute("aria-pressed", s==="lift" ? "true":"false");
+    update();
+  }
+  $("tabCarry").addEventListener("click", function(){ setScene("carry"); });
+  $("tabLift").addEventListener("click", function(){ setScene("lift"); });
+
+  document.querySelectorAll("[data-speed]").forEach(function(b){
+    b.addEventListener("click", function(){
+      document.querySelectorAll("[data-speed]").forEach(function(x){ x.setAttribute("aria-pressed","false"); });
+      b.setAttribute("aria-pressed","true");
+      state.speedMul = +b.getAttribute("data-speed");
+    });
+  });
+
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced) state.playing = false;
+  function renderPlay(){
+    $("playIcon").innerHTML = state.playing
+      ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>'
+      : '<path d="M8 5v14l11-7z"/>';
+    $("playBtn").setAttribute("aria-label", state.playing ? "一時停止" : "再生");
+  }
+  $("playBtn").addEventListener("click", function(){ state.playing = !state.playing; renderPlay(); });
+
+  /* ---------- canvas animation (Blender viewport) ---------- */
+  var canvas = $("scene"), ctx = canvas.getContext("2d");
+  var W = 0, H = 0, DPR = 1;
+  function resize(){
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    var r = canvas.getBoundingClientRect();
+    W = r.width; H = r.height;
+    canvas.width = Math.round(W*DPR); canvas.height = Math.round(H*DPR);
+  }
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
+  window.addEventListener("resize", resize);
+  resize();
+
+  var anim = { dist:0, wheel:0, scroll:0, liftH:0, liftDir:1, drum:0, t:0 };
+  $("resetBtn").addEventListener("click", function(){
+    anim.dist = 0; anim.scroll = 0; anim.liftH = 0; anim.liftDir = 1;
+  });
+
+  function rr(x,y,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+  }
+
+  var C = {
+    ink:"#e6e6e6", sub:"#a3a3a3", faint:"#7d7d7d", accent:"#e87d0d",
+    teal:"#3fa9c4", panel:"#f2b63d", tire:"#e9edf1", dark:"#262626",
+    ground:"#262626", bad:"#ff6a5e",
+    grid:"rgba(255,255,255,.055)", axisX:"rgba(224,60,60,.6)", axisY:"rgba(90,180,90,.45)"
+  };
+
+  function viewportBg(scrollX){
+    var g = ctx.createLinearGradient(0,0,0,H);
+    g.addColorStop(0,"#3a3a3a"); g.addColorStop(1,"#282828");
+    ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
+    var step = 48, off = -((scrollX||0) % step);
+    ctx.beginPath();
+    for (var x=off; x<W; x+=step){ ctx.moveTo(x,0); ctx.lineTo(x,H); }
+    for (var y=0; y<H; y+=step){ ctx.moveTo(0,y); ctx.lineTo(W,y); }
+    ctx.stroke();
+  }
+  function gizmo(){
+    var cx = W-46, cy = 46;
+    ctx.fillStyle = "rgba(30,30,30,.55)";
+    ctx.beginPath(); ctx.arc(cx,cy,34,0,7); ctx.fill();
+    var axes = [
+      { dx:22, dy:0, c:"#d44a4a", t:"X" },
+      { dx:0, dy:-22, c:"#5aa85a", t:"Y" }
+    ];
+    ctx.font = "700 10px 'IBM Plex Mono', monospace";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    axes.forEach(function(a){
+      ctx.strokeStyle = a.c; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+a.dx,cy+a.dy); ctx.stroke();
+      ctx.fillStyle = a.c;
+      ctx.beginPath(); ctx.arc(cx+a.dx,cy+a.dy,8,0,7); ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.fillText(a.t, cx+a.dx, cy+a.dy+0.5);
+    });
+    ctx.textBaseline = "alphabetic";
+  }
+  function objectLabel(name){
+    ctx.fillStyle = C.accent;
+    ctx.beginPath(); ctx.arc(16,18,4,0,7); ctx.fill();
+    ctx.fillStyle = C.sub;
+    ctx.font = "500 12px 'Noto Sans JP', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(name, 26, 22);
+  }
+
+  function drawCarry(dt){
+    var moving = calc.ratio < 1 && !calc.slipping;
+    var v = moving ? calc.speed * calc.speedFactor : 0;
+    var pxPerM = 240;
+    if (state.playing){
+      anim.dist += v * dt * state.speedMul;
+      anim.scroll += v * pxPerM * dt * state.speedMul;
+      anim.wheel += (v / (state.wheel/2000)) * dt * state.speedMul;
+    }
+
+    viewportBg(anim.scroll*0.5);
+
+    var th = Math.min(state.slope, 30) * Math.PI/180;
+    var gx = W*0.42, gy = H*0.76;
+    var dx = Math.cos(th), dy = -Math.sin(th);
+    var nx = Math.sin(th), ny = Math.cos(th);
+    var L = Math.max(W,H)*1.4;
+
+    /* ground plane */
+    ctx.beginPath();
+    ctx.moveTo(gx - dx*L, gy - dy*L);
+    ctx.lineTo(gx + dx*L, gy + dy*L);
+    ctx.lineTo(gx + dx*L + nx*240, gy + dy*L + ny*240);
+    ctx.lineTo(gx - dx*L + nx*240, gy - dy*L + ny*240);
+    ctx.closePath();
+    ctx.fillStyle = C.ground; ctx.fill();
+    /* grid lines on the plane, scrolling with travel */
+    ctx.strokeStyle = "rgba(255,255,255,.09)"; ctx.lineWidth = 1;
+    var stepPx = pxPerM*0.5;
+    var startIdx = Math.floor(anim.scroll/stepPx);
+    ctx.beginPath();
+    for (var k=startIdx-4; k<startIdx+10; k++){
+      var s = k*stepPx - anim.scroll;
+      var mx = gx + dx*s, my = gy + dy*s;
+      ctx.moveTo(mx,my); ctx.lineTo(mx + nx*70, my + ny*70);
+    }
+    ctx.stroke();
+    /* red X axis along the surface */
+    ctx.strokeStyle = C.axisX; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(gx-dx*L, gy-dy*L); ctx.lineTo(gx+dx*L, gy+dy*L); ctx.stroke();
+
+    /* distance markers every 0.5m */
+    ctx.font = "700 11px 'IBM Plex Mono', monospace";
+    ctx.textAlign = "center";
+    for (var k2=startIdx-4; k2<startIdx+10; k2++){
+      var s2 = k2*stepPx - anim.scroll;
+      var mx2 = gx + dx*s2, my2 = gy + dy*s2;
+      if (mx2 < -40 || mx2 > W+40) continue;
+      ctx.strokeStyle = C.faint; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(mx2,my2); ctx.lineTo(mx2 - nx*10, my2 - ny*10); ctx.stroke();
+      if (k2 % 2 === 0){
+        ctx.fillStyle = C.sub;
+        ctx.fillText((k2*0.5).toFixed(0)+"m", mx2 - nx*22, my2 - ny*22);
+      }
+    }
+
+    /* robot (selected object: orange outline) */
+    var shake = (!moving && state.playing) ? Math.sin(anim.t*40)*1.4 : 0;
+    ctx.save();
+    ctx.translate(gx + shake, gy);
+    ctx.rotate(-th);
+
+    var wheelR = Math.max(20, Math.min(46, state.wheel*0.62));
+    var chassisW = 168, chassisH = 34;
+    var baseY = -wheelR - 6;
+
+    ctx.fillStyle = C.tire;
+    ctx.beginPath(); ctx.arc(-52, -wheelR*0.82, wheelR*0.82, 0, 7); ctx.fill();
+    ctx.strokeStyle = C.dark; ctx.lineWidth = 2; ctx.stroke();
+
+    var crate = Math.max(34, Math.min(96, 30 + Math.sqrt(state.load)*1.15));
+    var crateX = -crate/2 + 6, crateY = baseY - chassisH - crate;
+    ctx.fillStyle = C.teal;
+    rr(crateX, crateY, crate, crate, 3); ctx.fill();
+    ctx.strokeStyle = C.accent; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(crateX, crateY); ctx.lineTo(crateX+crate, crateY+crate);
+    ctx.moveTo(crateX+crate, crateY); ctx.lineTo(crateX, crateY+crate);
+    ctx.stroke();
+    ctx.fillStyle = C.dark;
+    ctx.font = "700 14px 'Noto Sans JP', sans-serif";
+    ctx.fillText(fmtMass(state.load), 6, crateY + crate/2 + 5);
+
+    ctx.fillStyle = C.panel;
+    rr(-chassisW/2, baseY - chassisH, chassisW, chassisH, 4); ctx.fill();
+    ctx.strokeStyle = C.accent; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = C.dark;
+    ctx.font = "700 12px 'Noto Sans JP', sans-serif";
+    ctx.fillText("本体 " + fmtMass(state.body), -34, baseY - 12);
+    /* origin dot */
+    ctx.fillStyle = C.dark;
+    ctx.beginPath(); ctx.arc(0, baseY - chassisH/2, 3.5, 0, 7); ctx.fill();
+
+    /* omni wheel */
+    ctx.save();
+    ctx.translate(46, -wheelR);
+    ctx.rotate(anim.wheel);
+    ctx.fillStyle = C.tire;
+    ctx.beginPath(); ctx.arc(0,0,wheelR,0,7); ctx.fill();
+    ctx.strokeStyle = C.accent; ctx.lineWidth = 2.5; ctx.stroke();
+    /* dark spokes so the rotation reads clearly */
+    ctx.strokeStyle = "#2f3a42"; ctx.lineWidth = Math.max(4, wheelR*0.15);
+    ctx.lineCap = "round";
+    for (var sp=0; sp<3; sp++){
+      var sa = sp/3*Math.PI*2;
+      ctx.beginPath(); ctx.moveTo(0,0);
+      ctx.lineTo(Math.cos(sa)*wheelR*0.9, Math.sin(sa)*wheelR*0.9); ctx.stroke();
+    }
+    ctx.fillStyle = "#2f3a42";
+    ctx.beginPath(); ctx.arc(0,0,wheelR*0.62,0,7); ctx.fill();
+    for (var j=0;j<9;j++){
+      var a = j/9*Math.PI*2;
+      ctx.save();
+      ctx.translate(Math.cos(a)*wheelR*0.82, Math.sin(a)*wheelR*0.82);
+      ctx.rotate(a + Math.PI/2);
+      ctx.fillStyle = C.accent;
+      rr(-wheelR*0.16, -wheelR*0.09, wheelR*0.32, wheelR*0.18, wheelR*0.09); ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = C.ink;
+    ctx.beginPath(); ctx.arc(0,0,wheelR*0.2,0,7); ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+
+    if (moving && state.playing && v > 0.02){
+      ctx.strokeStyle = C.faint; ctx.lineWidth = 2; ctx.globalAlpha = .6; ctx.lineCap="round";
+      for (var s3=0;s3<3;s3++){
+        var ly = gy - 60 - s3*34 + Math.sin(anim.t*6+s3)*3;
+        var lx = gx - 120 - ((anim.t*260*(1+s3*0.3)) % 90);
+        ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 34 + v*60, ly); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (!moving){
+      ctx.fillStyle = C.bad;
+      ctx.font = "700 16px 'Noto Sans JP', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(calc.slipping ? "滑って登れない" : "力が足りない", gx, Math.max(28, gy - 195));
+    }
+
+    objectLabel("Robot");
+    gizmo();
+    $("playhead").style.left = ((anim.dist % 2) / 2 * 100) + "%";
+    $("sceneStats").innerHTML =
+      "<span>今の速さ <b>" + fmt(v,2) + " m/s</b></span>" +
+      "<span>進んだ距離 <b>" + fmt(anim.dist,1) + " m</b></span>" +
+      "<span>坂 <b>" + trimNum(state.slope) + "°</b></span>";
+    canvas.setAttribute("aria-label",
+      "ロボットが" + fmtMass(state.load) + "の荷物を乗せて" + trimNum(state.slope) + "度の坂を" +
+      (moving ? "秒速" + fmt(v,2) + "メートルで進む" : calc.slipping ? "滑って登れない" : "力不足で進めない") + "2Dアニメーション");
+  }
+
+  function drawLift(dt){
+    var canLift = calc.liftRatio < 1;
+    var v = canLift ? calc.liftSpeed * calc.liftFactor : 0;
+    var maxH = 0.8;
+    if (state.playing && canLift){
+      anim.liftH += anim.liftDir * v * dt * state.speedMul;
+      anim.drum += anim.liftDir * (v / (state.drum/1000)) * dt * state.speedMul;
+      if (anim.liftH >= maxH){ anim.liftH = maxH; anim.liftDir = -1; }
+      if (anim.liftH <= 0){ anim.liftH = 0; anim.liftDir = 1; }
+    }
+    if (!canLift) anim.liftH = Math.max(0, anim.liftH - dt*0.4);
+
+    viewportBg(0);
+    var gy = H*0.86, cx = W/2, topY = H*0.16;
+
+    ctx.fillStyle = C.ground; ctx.fillRect(0, gy, W, H-gy);
+    ctx.strokeStyle = C.axisX; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(0,gy); ctx.lineTo(W,gy); ctx.stroke();
+    ctx.strokeStyle = C.axisY; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,H); ctx.stroke();
+
+    /* gantry */
+    ctx.strokeStyle = "#8a8a8a"; ctx.lineWidth = 7; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx-130, gy); ctx.lineTo(cx-130, topY);
+    ctx.moveTo(cx+130, gy); ctx.lineTo(cx+130, topY);
+    ctx.moveTo(cx-142, topY); ctx.lineTo(cx+142, topY);
+    ctx.stroke();
+
+    var drumR = Math.max(13, Math.min(34, state.drum*1.5));
+    ctx.fillStyle = C.accent;
+    rr(cx-96, topY-17, 52, 34, 4); ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 12px 'Noto Sans JP', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("モーター", cx-70, topY+4);
+
+    var shake = (!canLift && state.playing) ? Math.sin(anim.t*40)*1.2 : 0;
+    ctx.save();
+    ctx.translate(cx + shake, topY);
+    ctx.rotate(anim.drum);
+    ctx.fillStyle = C.tire;
+    ctx.beginPath(); ctx.arc(0,0,drumR,0,7); ctx.fill();
+    ctx.strokeStyle = C.accent; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.strokeStyle = "#2f3a42"; ctx.lineWidth = 4;
+    for (var j=0;j<4;j++){
+      var a = j/4*Math.PI*2;
+      ctx.beginPath(); ctx.moveTo(0,0);
+      ctx.lineTo(Math.cos(a)*drumR, Math.sin(a)*drumR); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = C.sub;
+    ctx.font = "500 12px 'Noto Sans JP', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("巻き軸 r=" + trimNum(state.drum) + "mm", cx + drumR + 8, topY + 28);
+    ctx.textAlign = "center";
+
+    var crate = Math.max(44, Math.min(110, 38 + Math.sqrt(state.load)*1.3));
+    var pxPerM = (gy - topY - crate - drumR) / maxH;
+    var crateTop = gy - crate - anim.liftH*pxPerM;
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + shake, topY + drumR*0.4);
+    ctx.lineTo(cx, crateTop);
+    ctx.stroke();
+    ctx.fillStyle = C.teal;
+    rr(cx-crate/2, crateTop, crate, crate, 3); ctx.fill();
+    ctx.strokeStyle = C.accent; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx-crate/2, crateTop); ctx.lineTo(cx+crate/2, crateTop+crate);
+    ctx.moveTo(cx+crate/2, crateTop); ctx.lineTo(cx-crate/2, crateTop+crate);
+    ctx.stroke();
+    ctx.fillStyle = C.dark;
+    ctx.font = "700 16px 'Noto Sans JP', sans-serif";
+    ctx.fillText(fmtMass(state.load), cx, crateTop + crate/2 + 6);
+
+    ctx.fillStyle = C.sub; ctx.strokeStyle = "#4a4a4a"; ctx.lineWidth = 1.5;
+    ctx.font = "700 11px 'IBM Plex Mono', monospace";
+    ctx.textAlign = "left";
+    for (var hgt=0; hgt<=0.81; hgt+=0.2){
+      var y = gy - hgt*pxPerM;
+      ctx.beginPath(); ctx.moveTo(cx+150, y); ctx.lineTo(cx+162, y); ctx.stroke();
+      ctx.fillText(hgt.toFixed(1)+"m", cx+166, y+4);
+    }
+
+    if (!canLift){
+      ctx.fillStyle = C.bad;
+      ctx.font = "700 16px 'Noto Sans JP', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("持ち上がらない（上限 " + fmtMass(calc.liftPer) + "）", cx, 24);
+    }
+
+    objectLabel("Winch");
+    gizmo();
+    $("playhead").style.left = (anim.liftH / maxH * 100) + "%";
+    $("sceneStats").innerHTML =
+      "<span>上げる速さ <b>" + fmt(v*100,1) + " cm/s</b></span>" +
+      "<span>今の高さ <b>" + fmt(anim.liftH*100,0) + " cm</b></span>" +
+      "<span>上限 <b>" + fmtMass(calc.liftPer) + "</b></span>";
+    canvas.setAttribute("aria-label",
+      "モーターが糸を巻いて" + fmtMass(state.load) + "の荷物を" +
+      (canLift ? "持ち上げる" : "持ち上げられない") + "2Dアニメーション");
+  }
+
+  var last = performance.now();
+  function frame(now){
+    var dt = Math.min(0.05, (now-last)/1000);
+    last = now;
+    if (state.playing) anim.t += dt;
+    if (W > 0 && calc){
+      ctx.setTransform(DPR,0,0,DPR,0,0);
+      if (state.scene === "carry") drawCarry(dt); else drawLift(dt);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  renderPresets();
+  renderPlay();
+  update();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
